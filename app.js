@@ -273,7 +273,15 @@ function show(f) {
   $('#f-rights').innerHTML = f.license
     ? `Licensed under <a href="${f.license_url}" target="_blank" rel="noreferrer">${f.license}</a> by the authors.`
     : 'No open license. Ask the rights holder before you reuse this figure.';
+  const alike = f.similar.map(id => F.find(o => o.id === id));
+  $('#similar').hidden = !alike.length;
+  $('#similar > div').replaceChildren(...alike.map(o => {
+    const b = make('button', '', `<img src="${o.medium}" alt=""><span>${esc(o.title)}</span>`);
+    b.onclick = () => show(o);
+    return b;
+  }));
   if (!$('#figure').open) $('#figure').showModal();
+  $('#figure').focus();
   $('#figure').scrollTop = 0;
   history.replaceState(null, '', '#' + f.key);
 }

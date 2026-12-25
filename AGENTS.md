@@ -17,6 +17,7 @@ This repository holds 394 teaser figures from UIST 2023–2025 papers.
 | `license`, `license_url` | Creative Commons license, or `null` when there is no open license |
 | `width`, `height` | Image size in pixels |
 | `sheet` | Overview image that contains this figure |
+| `similar` | Up to six ids of figures that look alike, best first. Matched by an image model, not checked by hand. May be empty |
 
 **By subject**, search the text. Each paper has only one topic, taken from its session, so search titles and captions across topics too.
 
@@ -25,7 +26,7 @@ jq -r 'select(.topic=="Haptics" and .license=="CC BY 4.0") | [.id, .title, .imag
 grep -i "exploded view" figures.jsonl | jq -r .image
 ```
 
-**By look**, such as layout, color, or photo plus diagram, start with the 26 images in `sheets/`. They show all 394 figures by topic, each with its id and license. Pick candidates there, then open the full images. Captions rarely describe visual style, so do not judge a design from its caption.
+**By look**, such as layout, color, or photo plus diagram, start with the 26 images in `sheets/`. They show all 394 figures by topic, each with its id and license. Pick candidates there, then open the full images. Once you have one good example, follow its `similar` ids to find more. Captions rarely describe visual style, so do not judge a design from its caption.
 
 `thumbs/`, `data.js`, `app.js`, `style.css` and `index.html` belong to the web gallery. You do not need them.
 
