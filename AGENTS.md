@@ -1,6 +1,6 @@
 # For AI assistants
 
-This repository holds 614 teaser figures from UIST 2023–2026 papers.
+This repository holds 2622 teaser figures from CHI and UIST 2023–2026 papers.
 
 ## Find figures
 
@@ -13,7 +13,8 @@ This repository holds 614 teaser figures from UIST 2023–2026 papers.
 | `title`, `authors`, `venue`, `year`, `doi`, `url` | The paper |
 | `caption` | Full figure caption |
 | `session` | Official conference session. Titles change every year |
-| `license`, `license_url` | Creative Commons license, or `null` when there is no open license |
+| `license`, `license_url` | Creative Commons license or CC0, or `null` if no open license was verified |
+| `license_source`, `version_url` | Source of the license record and, when available, the exact arXiv version used for the image |
 | `width`, `height` | Image size in pixels |
 | `sheet` | Overview image that contains this figure |
 | `similar` | Up to six ids of figures that look alike, best first. Matched by an image model, not checked by hand. May be empty |
@@ -25,7 +26,7 @@ jq -r 'select((.session | test("haptic"; "i")) and .license=="CC BY 4.0") | [.id
 grep -i "exploded view" figures.jsonl | jq -r .image
 ```
 
-**By look**, such as layout, color, or photo plus diagram, start with the 32 images in `sheets/`. They show all 614 figures by year and session, each with its id, session and license. Pick candidates there, then open the full images. Once you have one good example, follow its `similar` ids to find more. Captions rarely describe visual style, so do not judge a design from its caption.
+**By look**, such as layout, color, or photo plus diagram, start with the 134 images in `sheets/`. They show all 2622 figures by year and session, each with its id, session and license. Pick candidates there, then open the full images. Once you have one good example, follow its `similar` ids to find more. Captions rarely describe visual style, so do not judge a design from its caption.
 
 `thumbs/`, `data.js`, `app.js`, `style.css` and `index.html` belong to the web gallery. You do not need them.
 

@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HCI Figures</title>
+<meta name="description" content="Browse CHI and UIST teaser figures by conference, year and session. Search papers, authors and captions, or explore visually similar figures.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231a1a1c'/><g fill='%23fff'><rect x='7' y='8' width='8' height='6' rx='1.5'/><rect x='17' y='8' width='8' height='9' rx='1.5'/><rect x='7' y='16' width='8' height='8' rx='1.5'/><rect x='17' y='19' width='8' height='5' rx='1.5'/></g></svg>">
-<link rel="stylesheet" href="style.css?v=8baa6958">
+<link rel="stylesheet" href="style.css?v=a02108a5">
 </head>
 <body>
 <main id="map" aria-label="Figure canvas"><div id="world"></div><div id="labels"></div></main>
@@ -13,11 +14,16 @@
 
 <header>
   <button class="panel brand" id="about-open" aria-haspopup="dialog">HCI Figures</button>
+  <div class="panel" id="venues" role="group" aria-label="Conference">
+    <button data-venue="" aria-pressed="true">All</button>
+    <button data-venue="CHI" aria-pressed="false">CHI</button>
+    <button data-venue="UIST" aria-pressed="false">UIST</button>
+  </div>
   <button class="panel" id="sessions" aria-expanded="false" aria-controls="menu">Sessions</button>
   <span class="spacer"></span>
   <label class="panel search">
     <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4 4"/></svg>
-    <input id="q" placeholder="Search" aria-label="Search titles, authors, captions and sessions" autocomplete="off" spellcheck="false" enterkeyhint="search">
+    <input id="q" placeholder="Search" aria-label="Search titles, authors, captions, sessions and DOIs" autocomplete="off" spellcheck="false" enterkeyhint="search">
     <span id="count" aria-live="polite"></span><kbd>/</kbd>
   </label>
   <button class="panel" id="view" aria-pressed="false">List</button>
@@ -28,7 +34,7 @@
   <button id="zoom-out" aria-label="Zoom out">−</button>
   <button id="zoom-reset" title="Zoom to 100%"></button>
   <button id="zoom-in" aria-label="Zoom in">+</button>
-  <button id="fit" title="Show everything">All</button>
+  <button id="fit" title="Show everything">Fit</button>
 </div>
 
 <dialog id="figure" aria-labelledby="f-title" tabindex="-1" autofocus>
@@ -42,6 +48,7 @@
     <aside>
       <p id="f-where"></p>
       <a id="f-link" target="_blank" rel="noreferrer">Open paper ↗</a>
+      <a id="f-version" target="_blank" rel="noreferrer" hidden>arXiv version ↗</a>
       <p class="rights" id="f-rights"></p>
       <div class="nav"><button id="prev" aria-label="Previous figure">←</button><button id="next" aria-label="Next figure">→</button><button id="close">Close</button></div>
     </aside>
@@ -59,7 +66,7 @@
   <button id="about-close">Close</button>
 </dialog>
 
-<script src="data.js?v=8baa6958"></script>
-<script src="app.js?v=8baa6958"></script>
+<script src="data.js?v=a02108a5"></script>
+<script src="app.js?v=a02108a5"></script>
 </body>
 </html>

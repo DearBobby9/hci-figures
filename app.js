@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const { figures: F, papers: PAPERS, contact: CONTACT, repository: REPO } = window.GALLERY;
+const { figures: F, papers: PAPERS, contact: CONTACT, repository: REPO, atlases } = window.GALLERY;
 
 // Canvas units. A session cluster is three cards wide.
 const CARD = 300, GAP = 16, CLUSTER = 3 * CARD + 2 * GAP;
@@ -7,18 +7,23 @@ const YEAR_HEAD = 130, SESSION_HEAD = 64, SESSION_GAP = 90, PAD = 70, YEAR_GAP =
 const FAR = .24; // below this zoom only year pills are shown
 
 let view = { x: 0, y: 0, z: 1 }, areas = [], bounds, order = F;
-let hits = null, current = -1, open = -1, frame = 0, moved = false;
+let hits = null, current = -1, active = null, frame = 0, moved = false;
+const params = new URLSearchParams(location.search);
+const venueButtons = [...document.querySelectorAll('[data-venue]')];
+const initialVenue = (params.get('venue') || '').toUpperCase();
+let venue = venueButtons.some(b => b.dataset.venue === initialVenue) ? initialVenue : '';
+const byId = new Map(F.map(f => [f.id, f]));
+const bySuffix = new Map(F.map(f => [f.doi.split('.').pop(), f]));
 
 const small = () => innerWidth <= 900;
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const terms = () => $('#q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 const make = (tag, cls, html = '') => Object.assign(document.createElement(tag), { className: cls, innerHTML: html });
 
+let highlightPattern;
 function highlight(text) {
-  const t = terms();
-  if (!t.length) return esc(text);
-  const re = new RegExp('(' + t.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
-  return text.split(re).map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join('');
+  if (!highlightPattern) return esc(text);
+  return text.split(highlightPattern).map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join('');
 }
 
 /* ---------- Cards and layout ---------- */
@@ -28,10 +33,16 @@ F.forEach((f, i) => {
   f.medium = `thumbs/t/${f.id}.webp?v=${f.v}`;
   f.key = f.doi.split('.').pop();
   f.where = `${f.venue} ${f.year}`;
-  f.text = [f.title, f.authors.join(' '), f.caption, f.where, f.session].join(' ').toLowerCase();
+  f.text = [f.title, f.authors.join(' '), f.caption, f.where, f.session, f.doi, f.id].join(' ').toLowerCase();
   const imgH = Math.round((CARD - 14) * f.height / f.width);
   f.H = imgH + 77;
-  f.el = make('button', 'card', `<img decoding="async" style="height:${imgH}px" src="${f.small}" alt=""><b></b><i>${esc(f.authors[0])}${f.authors.length > 1 ? ' et al.' : ''} · ${f.where}</i>`);
+  // Each edition shares one overview image. Fetch individual images only as needed.
+  const atlas = atlases[f.id.split('-')[0]];
+  const [x, y, w, h] = f.tile, sx = (CARD - 14) / w, sy = imgH / h;
+  f.el = make('button', 'card', `<span class="preview"></span><b></b><i>${esc(f.authors[0])}${f.authors.length > 1 ? ' et al.' : ''} · ${f.where}</i>`);
+  f.el.firstChild.style.cssText = `height:${imgH}px;background-image:url("${atlas.path}?v=${atlas.v}");` +
+    `background-position:${-x * sx}px ${-y * sy}px;background-size:${atlas.width * sx}px ${atlas.height * sy}px`;
+  f.el.children[1].textContent = f.title;
   f.el.style.width = CARD + 'px';
   f.el.style.setProperty('--tilt', ((i * 37 % 17) / 8 - 1) * .7 + 'deg');
   f.el.onclick = () => { if (!moved) show(f); };
@@ -41,6 +52,7 @@ F.forEach((f, i) => {
 function grouped() {
   const out = new Map();
   for (const f of F) {
+    if (venue && f.venue !== venue) continue;
     if (!out.has(f.where)) out.set(f.where, new Map());
     const sessions = out.get(f.where);
     if (!sessions.has(f.session)) sessions.set(f.session, []);
@@ -58,15 +70,25 @@ function label(cls, html, onclick) {
   return el;
 }
 
-/** Areas fill the shortest page column, sessions the shortest area column, cards the shortest cluster column. */
+// On desktop, align corresponding years. Wider columns accommodate large CHI editions.
 function place() {
-  const groups = grouped(), inner = small() ? 1 : 4;
-  const width = PAD * 2 + inner * CLUSTER + (inner - 1) * SESSION_GAP;
-  const pageY = Array(small() ? 1 : groups.length).fill(0), zones = [];
+  const groups = grouped(), zones = [], columns = new Map();
+  for (const [name, sessions] of groups) {
+    const key = small() ? 'mobile' : name.split(' ')[1];
+    const inner = small() ? 1 : Math.max(4, Math.round(Math.sqrt(sessions.size / 3.5)));
+    columns.set(key, { inner: Math.max(inner, columns.get(key)?.inner || 0), y: 0 });
+  }
+  let left = 0;
+  for (const col of columns.values()) {
+    col.x = left;
+    col.width = PAD * 2 + col.inner * CLUSTER + (col.inner - 1) * SESSION_GAP;
+    left += col.width + YEAR_GAP;
+  }
   areas = [];
   $('#labels').replaceChildren();
   for (const [name, sessions] of groups) {
-    const col = shortest(pageY), x = col * (width + YEAR_GAP), y = pageY[col];
+    const col = columns.get(small() ? 'mobile' : name.split(' ')[1]);
+    const { x, y, width, inner } = col;
     const area = { name, x, y, w: width, figures: [], sessions: [] };
     const colY = Array(inner).fill(y + PAD + YEAR_HEAD);
     for (const figures of sessions.values()) {
@@ -88,7 +110,7 @@ function place() {
       area.figures.push(...figures);
     }
     area.h = Math.max(...colY) - SESSION_GAP + PAD - y;
-    pageY[col] = y + area.h + YEAR_GAP;
+    col.y = y + area.h + (small() ? YEAR_GAP : 680);
     area.pill = label('pill', `${esc(name)}<span></span>`, () => fly(fitArea(area), 650));
     area.title = label('year', `${esc(name)}<span></span>`, () => fly(fitArea(area), 650));
     const zone = make('div', 'zone');
@@ -100,7 +122,6 @@ function place() {
   $('#world').replaceChildren(...zones, ...order.map(f => f.el));
   const right = Math.max(...areas.map(a => a.x + a.w)), bottom = Math.max(...areas.map(a => a.y + a.h));
   bounds = { x: 0, y: -60, w: right, h: bottom + 60 };
-  counts();
 }
 
 /** While searching, labels count matches instead of figures. */
@@ -124,7 +145,10 @@ function draw() {
     const on = X(a.x + a.w) > 0 && X(a.x) < innerWidth && Y(a.y + a.h) > 0 && Y(a.y) - 20 < innerHeight;
     a.pill.hidden = !on || !far;
     a.title.hidden = !on || far;
-    if (on && far) a.pill.style.transform = `translate(${X(a.x + a.w / 2)}px,${Y(a.y) + 4}px) translate(-50%,-50%)`;
+    if (on && far) {
+      const scale = Math.min(1, a.w * z / 140, z * 32);
+      a.pill.style.transform = `translate(${X(a.x + a.w / 2)}px,${Y(a.y) - 6}px) translate(-50%,-50%) scale(${scale})`;
+    }
     if (on && !far) a.title.style.transform = `translate(${X(a.x + PAD) + 3}px,${Y(a.y + PAD + YEAR_HEAD / 2) - 22}px)`;
     for (const s of a.sessions) {
       const top = Y(s.y + SESSION_HEAD) - 25;
@@ -141,32 +165,39 @@ function draw() {
 /** Swap overview thumbnails for card-size ones once cards on screen are large enough to need them. */
 function sharpen() {
   const { x, y, z } = view;
-  if ((CARD - 14) * z * devicePixelRatio <= 200) return;
-  for (const f of F) {
-    if (f.sharp || x + (f.x + CARD) * z < 0 || x + f.x * z > innerWidth || y + (f.y + f.H) * z < 0 || y + f.y * z > innerHeight) continue;
-    f.sharp = true;
-    f.el.firstChild.src = f.medium;
+  const pixels = (CARD - 14) * z * devicePixelRatio;
+  if (pixels <= 96 || !$('#list').hidden) return;
+  const level = pixels <= 200 ? 1 : 2;
+  for (const f of order) {
+    if (f.level >= level || x + (f.x + CARD) * z < 0 || x + f.x * z > innerWidth || y + (f.y + f.H) * z < 0 || y + f.y * z > innerHeight) continue;
+    f.level = level;
+    const img = new Image();
+    img.alt = '';
+    img.decoding = 'async';
+    img.onload = () => { if (f.level === level) f.el.firstChild.replaceChildren(img); };
+    img.onerror = () => { if (f.level === level) f.level = 0; };
+    img.src = level === 1 ? f.small : f.medium;
   }
 }
 
-const free = () => small() ? { t: 122, b: innerHeight - 64, l: 10, r: innerWidth - 10 } : { t: 84, b: innerHeight - 76, l: 24, r: innerWidth - 24 };
+const free = () => small() ? { t: 122, b: innerHeight - 64, l: 10, r: innerWidth - 10 } : { t: 92, b: innerHeight - 76, l: 24, r: innerWidth - 24 };
 
 /** Camera that centres a box in the area not covered by controls. */
 function fitBox(box, max) {
-  const a = free(), z = Math.min((a.r - a.l) / box.w, (a.b - a.t) / box.h, max);
+  const a = free(), z = Math.min(Math.max(1, a.r - a.l) / box.w, Math.max(1, a.b - a.t) / box.h, max);
   return { z, x: (a.l + a.r - (2 * box.x + box.w) * z) / 2, y: (a.t + a.b - (2 * box.y + box.h) * z) / 2 };
 }
 function fitArea(area) {
   const whole = fitBox(area, .8);
   if (whole.z >= .26) return whole;
   const a = free(), z = Math.max(.26, Math.min(.8, (a.r - a.l) / area.w)); // too tall: fill the width, start at the top
-  return { z, x: (a.l + a.r) / 2 - (area.x + area.w / 2) * z, y: a.t - area.y * z };
+  return { z, x: a.l + Math.max(0, (a.r - a.l - area.w * z) / 2) - area.x * z, y: a.t - area.y * z };
 }
 const cardBox = f => ({ x: f.x, y: f.y, w: CARD, h: f.H });
 const home = () => small() ? fitArea(areas[0]) : fitBox(bounds, 1);
 
 function zoomAt(factor, x = innerWidth / 2, y = innerHeight / 2) {
-  const z = Math.max(small() ? .12 : .05, Math.min(3, view.z * factor)), k = z / view.z;
+  const z = Math.max(small() ? .12 : Math.min(.05, home().z), Math.min(3, view.z * factor)), k = z / view.z;
   return { z, x: x - (x - view.x) * k, y: y - (y - view.y) * k };
 }
 
@@ -196,14 +227,19 @@ function reveal(f) {
 
 function search() {
   const t = terms();
-  hits = t.length ? order.filter(f => t.every(w => f.text.includes(w))) : null;
+  highlightPattern = t.length ? new RegExp('(' + t.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi') : null;
+  hits = t.length ? order.filter(f => t.every(w => w === 'chi' || w === 'uist'
+    ? f.venue.toLowerCase() === w : f.text.includes(w))) : null;
   current = -1;
   const set = new Set(hits);
   $('.search').classList.toggle('active', !!hits);
-  $('#count').textContent = hits ? `${hits.length} of ${F.length}` : '';
-  for (const f of F) {
-    f.el.className = 'card' + (hits ? set.has(f) ? ' hit' : ' off' : '');
-    f.el.children[1].innerHTML = highlight(f.title);
+  $('#q').placeholder = small() ? 'Search' : `Search ${order.length.toLocaleString('en-US')} figures`;
+  $('#count').textContent = hits ? `${hits.length} of ${order.length}` : '';
+  for (const f of order) {
+    const hit = set.has(f);
+    if (hit) f.el.children[1].innerHTML = highlight(f.title);
+    else if (f.el.classList.contains('hit')) f.el.children[1].textContent = f.title;
+    f.el.className = 'card' + (hits ? hit ? ' hit' : ' off' : '');
   }
   counts();
   if (!$('#list').hidden) list();
@@ -240,26 +276,40 @@ function setList(on) {
   $('#view').textContent = on ? 'Canvas' : 'List';
   $('#view').setAttribute('aria-pressed', on);
   if (on) list();
+  else draw();
 }
 
 /* ---------- Session menu ---------- */
 
-/** Every official session by year. While searching, only sessions with matches, counting the matches. */
+let menuYear;
 function menu() {
-  const set = hits && new Set(hits), columns = [];
-  for (const a of areas) {
-    const column = make('section', '', `<h2>${esc(a.name)}</h2>`);
-    for (const s of a.sessions) {
-      const n = set ? s.figures.filter(f => set.has(f)).length : s.figures.length;
-      if (!n) continue;
-      const b = make('button', '', `<b>${highlight(s.name)}</b><span>${n}</span>`);
-      b.onclick = () => { closeMenu(); go(a, s); };
-      column.append(b);
-    }
-    if (column.children.length > 1) columns.push(column);
+  const set = hits && new Set(hits);
+  const editions = areas.map(area => ({ area, sessions: area.sessions.map(s =>
+    ({ s, n: set ? s.figures.filter(f => set.has(f)).length : s.figures.length })).filter(v => v.n) }))
+    .filter(v => v.sessions.length);
+  const panel = $('#menu');
+  if (!editions.length) {
+    panel.innerHTML = '<p>No figures match this search.</p>';
+    return;
   }
-  $('#menu').replaceChildren(...columns);
-  if (!columns.length) $('#menu').innerHTML = '<p>No figures match this search.</p>';
+  const tabs = make('div', 'editions'), entries = make('div', 'entries');
+  const select = item => {
+    menuYear = item.area.name;
+    for (const b of tabs.children) b.setAttribute('aria-pressed', b.textContent === menuYear);
+    entries.replaceChildren(...item.sessions.map(({s, n}) => {
+      const b = make('button', '', `<b>${highlight(s.name)}</b><span>${n}</span>`);
+      b.onclick = () => { closeMenu(); go(item.area, s); };
+      return b;
+    }));
+    panel.scrollTop = 0;
+  };
+  for (const item of editions) {
+    const button = make('button', '', esc(item.area.name));
+    button.onclick = () => select(item);
+    tabs.append(button);
+  }
+  panel.replaceChildren(tabs, entries);
+  select(editions.find(item => item.area.name === menuYear) || editions[0]);
 }
 
 function closeMenu() {
@@ -277,10 +327,10 @@ function go(a, s) {
 
 /* ---------- Figure dialog ---------- */
 
-const byKey = key => F.find(f => f.key === key);
+const byKey = key => bySuffix.get(key) || byId.get(key);
 
 function show(f) {
-  open = order.indexOf(f);
+  active = f;
   const img = $('#f-img');
   img.style.background = `center / contain no-repeat url("${f.medium}")`; // visible until the large image arrives
   img.width = f.width;
@@ -292,10 +342,15 @@ function show(f) {
   $('#f-caption').innerHTML = highlight(f.caption);
   $('#f-where').innerHTML = `<b>${f.where}</b><span>${highlight(f.session)}</span>`;
   $('#f-link').href = 'https://doi.org/' + f.doi;
+  const version = $('#f-version');
+  version.hidden = !f.version_url;
+  if (f.version_url) version.href = f.version_url;
+  else version.removeAttribute('href');
+  const source = {paper: 'Paper', repository: 'Repository', arxiv: 'arXiv'}[f.license_source];
   $('#f-rights').innerHTML = f.license
-    ? `Licensed under <a href="${f.license_url}" target="_blank" rel="noreferrer">${f.license}</a> by the authors.`
-    : 'No open license. Ask the rights holder before you reuse this figure.';
-  const alike = f.similar.map(id => F.find(o => o.id === id));
+    ? `${source} · <a href="${esc(f.license_url)}" target="_blank" rel="noreferrer">${esc(f.license)}</a>${f.license === 'CC BY' ? ' (version unspecified)' : ''}`
+    : 'No verified open license. Ask the rights holder before reuse.';
+  const alike = f.similar.map(id => byId.get(id));
   $('#similar').hidden = !alike.length;
   $('#similar > div').replaceChildren(...alike.map(o => {
     const b = make('button', '', `<img src="${o.medium}" alt=""><span>${esc(o.title)}</span>`);
@@ -310,13 +365,13 @@ function show(f) {
 
 /** Steps through search results when there are any, otherwise through the canvas order. */
 function step(d) {
-  const f = order[open], pool = hits?.includes(f) ? hits : order;
+  const f = active, pool = hits?.includes(f) ? hits : order.includes(f) ? order : F;
   show(pool[(pool.indexOf(f) + d + pool.length) % pool.length]);
 }
 
 $('#figure').onclose = () => {
   history.replaceState(null, '', location.pathname + location.search);
-  if ($('#list').hidden) reveal(order[open]);
+  if ($('#list').hidden && order.includes(active)) reveal(active);
 };
 for (const d of document.querySelectorAll('dialog')) d.onclick = e => { if (e.target === d) d.close(); };
 $('#prev').onclick = () => step(-1);
@@ -325,7 +380,8 @@ $('#close').onclick = () => $('#figure').close();
 $('#about-open').onclick = () => $('#about').showModal();
 $('#about-close').onclick = () => $('#about').close();
 const years = F.map(f => f.year);
-$('#about-count').textContent = `Teaser figures from UIST ${Math.min(...years)}–${Math.max(...years)}. A teaser is a full-width Figure 1 on the first page; ${F.length} of the ${PAPERS} papers have one.`;
+const venues = [...new Set(F.map(f => f.venue))].join(' and ');
+$('#about-count').textContent = `${venues} ${Math.min(...years)}–${Math.max(...years)} · ${F.length.toLocaleString('en-US')} of ${PAPERS.toLocaleString('en-US')} papers have a full-width Figure 1 on the first page.`;
 $('#about-contact').innerHTML = `To have a figure removed, write to <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>. We take it down within 72 hours.`;
 $('#about-repo').href = REPO;
 
@@ -344,7 +400,19 @@ $('#zoom-in').onclick = () => fly(zoomAt(1.35), 220);
 $('#zoom-out').onclick = () => fly(zoomAt(1 / 1.35), 220);
 $('#zoom-reset').onclick = () => fly(zoomAt(1 / view.z), 260);
 $('#fit').onclick = () => fly(fitBox(bounds, 1));
-$('#q').oninput = search;
+$('#q').oninput = () => { search(); $('#list').scrollTop = 0; };
+function setVenue(name) {
+  venue = name;
+  if (venue) params.set('venue', venue);
+  else params.delete('venue');
+  const query = params.toString();
+  history.replaceState(null, '', location.pathname + (query ? '?' + query : ''));
+  closeMenu();
+  menuYear = null;
+  refresh();
+  $('#list').scrollTop = 0;
+}
+for (const button of venueButtons) button.onclick = () => setVenue(button.dataset.venue);
 $('#q').onkeydown = e => {
   if (e.key === 'Escape') { e.target.value = ''; search(); e.target.blur(); }
   if (e.key === 'Enter' && !e.isComposing && $('#list').hidden) nextHit(e.shiftKey ? -1 : 1);
@@ -418,19 +486,24 @@ map.addEventListener('focusin', e => {
   if (f) reveal(f);
 });
 
+function refresh() {
+  for (const b of venueButtons) b.setAttribute('aria-pressed', b.dataset.venue === venue);
+  place();
+  search();
+  fly(home(), 0);
+}
 let wasSmall = small();
 addEventListener('resize', () => {
   if (small() === wasSmall) return draw();
   wasSmall = small();
   closeMenu();
-  place();
-  view = home();
-  draw();
+  refresh();
 });
 
-place();
-fly(home(), 0);
-search();
+refresh();
 const linked = byKey(location.hash.slice(1));
-if (linked) { fly(fitBox(cardBox(linked), .8), 0); show(linked); }
+if (linked) {
+  if (order.includes(linked)) fly(fitBox(cardBox(linked), .8), 0);
+  show(linked);
+}
 addEventListener('hashchange', () => { const f = byKey(location.hash.slice(1)); if (f) show(f); });
