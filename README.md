@@ -1,8 +1,8 @@
 # HCI Figures
 
-394 teaser figures from UIST 2023–2025, with captions and metadata. Browse them in the [gallery](https://dearbobby9.github.io/hci-figures/), or give this repository to an AI assistant.
+614 teaser figures from UIST 2023–2026, with captions and metadata. Browse them in the [gallery](https://dearbobby9.github.io/hci-figures/), or give this repository to an AI assistant.
 
-A teaser is a full-width Figure 1 on a paper's first page. 394 of the 477 papers have one.
+A teaser is a full-width Figure 1 on a paper's first page. 614 of the 728 papers have one.
 
 ## Use it with an AI assistant
 
@@ -21,13 +21,13 @@ Open the folder in Claude Code, Codex, Cursor, or a similar tool and ask, for ex
 
 | Path | Contents |
 |---|---|
-| `figures.jsonl` | One line per figure: title, authors, caption, topic, session, license, image path, and paper link |
-| `images/cc/` | 239 figures from papers with a Creative Commons license |
-| `images/no-open-license/` | 155 figures from papers without an open license |
-| `sheets/` | 26 overview images showing every figure by topic for quick visual scanning |
+| `figures.jsonl` | One line per figure: title, authors, caption, session, license, image path, and paper link |
+| `images/cc/` | 458 figures from papers with a Creative Commons license |
+| `images/no-open-license/` | 156 figures from papers without an open license |
+| `sheets/` | 32 overview images showing every figure by year and session for quick visual scanning |
 | `index.html` and `thumbs/` | The gallery |
 
-Sessions come from the official conference programs. Topics are our own grouping of those sessions.
+Sessions come from the official conference programs.
 
 ## Rights
 

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HCI Figures</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231a1a1c'/><g fill='%23fff'><rect x='7' y='8' width='8' height='6' rx='1.5'/><rect x='17' y='8' width='8' height='9' rx='1.5'/><rect x='7' y='16' width='8' height='8' rx='1.5'/><rect x='17' y='19' width='8' height='5' rx='1.5'/></g></svg>">
-<link rel="stylesheet" href="style.css?v=2f929c78">
+<link rel="stylesheet" href="style.css?v=1cc9db04">
 </head>
 <body>
 <main id="map" aria-label="Figure canvas"><div id="world"></div><div id="labels"></div></main>
@@ -13,10 +13,7 @@
 
 <header>
   <button class="panel brand" id="about-open" aria-haspopup="dialog">HCI Figures</button>
-  <div class="panel tabs" role="group" aria-label="Group by">
-    <button data-group="topic" aria-pressed="true">Topic</button>
-    <button data-group="session" aria-pressed="false">Session</button>
-  </div>
+  <button class="panel" id="sessions" aria-expanded="false" aria-controls="menu">Sessions</button>
   <span class="spacer"></span>
   <label class="panel search">
     <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4 4"/></svg>
@@ -25,6 +22,7 @@
   </label>
   <button class="panel" id="view" aria-pressed="false">List</button>
 </header>
+<nav class="panel" id="menu" aria-label="Sessions" hidden></nav>
 
 <div class="panel" id="zoom">
   <button id="zoom-out" aria-label="Zoom out">−</button>
@@ -32,7 +30,6 @@
   <button id="zoom-in" aria-label="Zoom in">+</button>
   <button id="fit" title="Show everything">All</button>
 </div>
-<nav class="panel" id="menu" aria-label="Jump to" hidden></nav>
 
 <dialog id="figure" aria-labelledby="f-title" tabindex="-1" autofocus>
   <img id="f-img" alt="">
@@ -55,14 +52,14 @@
 <dialog id="about" aria-labelledby="about-title" tabindex="-1" autofocus>
   <h2 id="about-title">HCI Figures</h2>
   <p id="about-count"></p>
-  <p>Topics are our own grouping of the official conference sessions. Similar figures are matched automatically by how the images look.</p>
+  <p>Figures are grouped by the official sessions in each conference program. Similar figures are matched automatically by how the images look.</p>
   <p>Rights to every figure remain with its authors and publisher. Figures are shown for non-commercial research, each with its license and a link to its paper.</p>
   <p id="about-contact"></p>
   <p>Working with an AI assistant? <a id="about-repo">Give it the repository</a>, which has every image and caption.</p>
   <button id="about-close">Close</button>
 </dialog>
 
-<script src="data.js?v=2f929c78"></script>
-<script src="app.js?v=2f929c78"></script>
+<script src="data.js?v=1cc9db04"></script>
+<script src="app.js?v=1cc9db04"></script>
 </body>
 </html>

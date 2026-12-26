@@ -1,12 +1,12 @@
 const $ = s => document.querySelector(s);
-const { topics: TOPICS, figures: F, papers: PAPERS, contact: CONTACT, repository: REPO } = window.GALLERY;
+const { figures: F, papers: PAPERS, contact: CONTACT, repository: REPO } = window.GALLERY;
 
 // Canvas units. A session cluster is three cards wide.
 const CARD = 300, GAP = 16, CLUSTER = 3 * CARD + 2 * GAP;
-const TOPIC_HEAD = 130, SESSION_HEAD = 64, SESSION_GAP = 90, PAD = 70, TOPIC_GAP = 160;
-const FAR = .24; // below this zoom only topic pills are shown
+const YEAR_HEAD = 130, SESSION_HEAD = 64, SESSION_GAP = 90, PAD = 70, YEAR_GAP = 160;
+const FAR = .24; // below this zoom only year pills are shown
 
-let group = 'topic', view = { x: 0, y: 0, z: 1 }, areas = [], bounds, order = F;
+let view = { x: 0, y: 0, z: 1 }, areas = [], bounds, order = F;
 let hits = null, current = -1, open = -1, frame = 0, moved = false;
 
 const small = () => innerWidth <= 900;
@@ -37,17 +37,16 @@ F.forEach((f, i) => {
   f.el.onclick = () => { if (!moved) show(f); };
 });
 
-/** Areas (topics or years), each holding session clusters. */
+/** Areas (conference years), each holding the official sessions. */
 function grouped() {
-  const out = new Map(group === 'topic' ? TOPICS.map(t => [t, new Map()]) : []);
+  const out = new Map();
   for (const f of F) {
-    const name = group === 'topic' ? f.topic : f.where, session = f.year + f.session;
-    if (!out.has(name)) out.set(name, new Map());
-    const sessions = out.get(name);
-    if (!sessions.has(session)) sessions.set(session, []);
-    sessions.get(session).push(f);
+    if (!out.has(f.where)) out.set(f.where, new Map());
+    const sessions = out.get(f.where);
+    if (!sessions.has(f.session)) sessions.set(f.session, []);
+    sessions.get(f.session).push(f);
   }
-  return [...out].filter(([, s]) => s.size);
+  return [...out];
 }
 
 const shortest = heights => heights.indexOf(Math.min(...heights));
@@ -61,15 +60,15 @@ function label(cls, html, onclick) {
 
 /** Areas fill the shortest page column, sessions the shortest area column, cards the shortest cluster column. */
 function place() {
-  const groups = grouped(), inner = small() ? 1 : group === 'topic' ? 3 : 4;
+  const groups = grouped(), inner = small() ? 1 : 4;
   const width = PAD * 2 + inner * CLUSTER + (inner - 1) * SESSION_GAP;
-  const pageY = Array(small() ? 1 : group === 'topic' ? 4 : groups.length).fill(0), zones = [];
+  const pageY = Array(small() ? 1 : groups.length).fill(0), zones = [];
   areas = [];
   $('#labels').replaceChildren();
   for (const [name, sessions] of groups) {
-    const col = shortest(pageY), x = col * (width + TOPIC_GAP), y = pageY[col];
+    const col = shortest(pageY), x = col * (width + YEAR_GAP), y = pageY[col];
     const area = { name, x, y, w: width, figures: [], sessions: [] };
-    const colY = Array(inner).fill(y + PAD + TOPIC_HEAD);
+    const colY = Array(inner).fill(y + PAD + YEAR_HEAD);
     for (const figures of sessions.values()) {
       const c = shortest(colY), sx = x + PAD + c * (CLUSTER + SESSION_GAP), sy = colY[c];
       const cardY = [0, 0, 0].fill(sy + SESSION_HEAD);
@@ -81,17 +80,17 @@ function place() {
         f.el.style.top = f.y + 'px';
         cardY[k] += f.H + GAP;
       }
-      const bottom = Math.max(...cardY) - GAP, s = { name: figures[0].session, year: figures[0].year, figures, x: sx, y: sy, w: CLUSTER, h: bottom - sy };
+      const bottom = Math.max(...cardY) - GAP, s = { name: figures[0].session, figures, x: sx, y: sy, w: CLUSTER, h: bottom - sy };
       colY[c] = bottom + SESSION_GAP;
-      s.label = label('session', `<b>${esc(s.name)}</b>${group === 'topic' ? `<span>${s.year}</span>` : ''}`, () => fly(fitBox(s, 1), 650));
+      s.label = label('session', `<b>${esc(s.name)}</b>`, () => fly(fitBox(s, 1), 650));
       s.label.title = s.name;
       area.sessions.push(s);
       area.figures.push(...figures);
     }
     area.h = Math.max(...colY) - SESSION_GAP + PAD - y;
-    pageY[col] = y + area.h + TOPIC_GAP;
+    pageY[col] = y + area.h + YEAR_GAP;
     area.pill = label('pill', `${esc(name)}<span></span>`, () => fly(fitArea(area), 650));
-    area.title = label('topic', `${esc(name)}<span></span>`, () => fly(fitArea(area), 650));
+    area.title = label('year', `${esc(name)}<span></span>`, () => fly(fitArea(area), 650));
     const zone = make('div', 'zone');
     zone.style.cssText = `left:${x}px;top:${y}px;width:${width}px;height:${area.h}px`;
     zones.push(zone);
@@ -101,7 +100,6 @@ function place() {
   $('#world').replaceChildren(...zones, ...order.map(f => f.el));
   const right = Math.max(...areas.map(a => a.x + a.w)), bottom = Math.max(...areas.map(a => a.y + a.h));
   bounds = { x: 0, y: -60, w: right, h: bottom + 60 };
-  $('#fit').textContent = small() ? (group === 'topic' ? 'Topics' : 'Years') : 'All';
   counts();
 }
 
@@ -127,7 +125,7 @@ function draw() {
     a.pill.hidden = !on || !far;
     a.title.hidden = !on || far;
     if (on && far) a.pill.style.transform = `translate(${X(a.x + a.w / 2)}px,${Y(a.y) + 4}px) translate(-50%,-50%)`;
-    if (on && !far) a.title.style.transform = `translate(${X(a.x + PAD) + 3}px,${Y(a.y + PAD + TOPIC_HEAD / 2) - 22}px)`;
+    if (on && !far) a.title.style.transform = `translate(${X(a.x + PAD) + 3}px,${Y(a.y + PAD + YEAR_HEAD / 2) - 22}px)`;
     for (const s of a.sessions) {
       const top = Y(s.y + SESSION_HEAD) - 25;
       s.label.hidden = !on || far || X(s.x + s.w) < 0 || X(s.x) > innerWidth || top < -30 || top > innerHeight;
@@ -209,6 +207,7 @@ function search() {
   }
   counts();
   if (!$('#list').hidden) list();
+  if (!$('#menu').hidden) menu();
 }
 
 function nextHit(step) {
@@ -229,7 +228,7 @@ function list() {
   for (const a of areas) {
     const sessions = a.sessions.map(s => [s, s.figures.filter(f => !set || set.has(f))]).filter(([, figures]) => figures.length);
     if (!sessions.length) continue;
-    html += `<h2>${esc(a.name)}</h2>` + sessions.map(([s, figures]) => `<h3>${highlight(s.name)}<span>${s.year}</span></h3>${figures.map(row).join('')}`).join('');
+    html += `<h2>${esc(a.name)}</h2>` + sessions.map(([s, figures]) => `<h3>${highlight(s.name)}</h3>${figures.map(row).join('')}`).join('');
   }
   $('#list').innerHTML = html || '<p class="empty">No figures match this search.</p>';
 }
@@ -237,20 +236,43 @@ function list() {
 function setList(on) {
   $('#list').hidden = !on;
   $('#map').hidden = $('#zoom').hidden = on;
-  $('#menu').hidden = true;
+  closeMenu();
   $('#view').textContent = on ? 'Canvas' : 'List';
   $('#view').setAttribute('aria-pressed', on);
   if (on) list();
 }
 
-function setGroup(name) {
-  group = name;
-  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-pressed', b.dataset.group === name);
+/* ---------- Session menu ---------- */
+
+/** Every official session by year. While searching, only sessions with matches, counting the matches. */
+function menu() {
+  const set = hits && new Set(hits), columns = [];
+  for (const a of areas) {
+    const column = make('section', '', `<h2>${esc(a.name)}</h2>`);
+    for (const s of a.sessions) {
+      const n = set ? s.figures.filter(f => set.has(f)).length : s.figures.length;
+      if (!n) continue;
+      const b = make('button', '', `<b>${highlight(s.name)}</b><span>${n}</span>`);
+      b.onclick = () => { closeMenu(); go(a, s); };
+      column.append(b);
+    }
+    if (column.children.length > 1) columns.push(column);
+  }
+  $('#menu').replaceChildren(...columns);
+  if (!columns.length) $('#menu').innerHTML = '<p>No figures match this search.</p>';
+}
+
+function closeMenu() {
   $('#menu').hidden = true;
-  place();
-  search();
-  fly(home(), 0);
-  $('#list').scrollTop = 0;
+  $('#sessions').setAttribute('aria-expanded', false);
+}
+
+function go(a, s) {
+  if ($('#list').hidden) return fly(fitBox(s, 1), 650);
+  const year = [...document.querySelectorAll('#list h2')].find(h => h.textContent === a.name);
+  let h = year;
+  while (h && !(h.tagName === 'H3' && h.textContent === s.name)) h = h.nextElementSibling;
+  h?.scrollIntoView();
 }
 
 /* ---------- Figure dialog ---------- */
@@ -309,22 +331,19 @@ $('#about-repo').href = REPO;
 
 /* ---------- Controls ---------- */
 
-for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => setGroup(b.dataset.group);
-$('#list').onclick = e => { const b = e.target.closest('.row'); if (b) show(byKey(b.dataset.key)); };
+$('#sessions').onclick = () => {
+  if (!$('#menu').hidden) return closeMenu();
+  menu();
+  $('#menu').hidden = false;
+  $('#menu').scrollTop = 0;
+  $('#sessions').setAttribute('aria-expanded', true);
+};
+$('#list').onclick = e => { closeMenu(); const b = e.target.closest('.row'); if (b) show(byKey(b.dataset.key)); };
 $('#view').onclick = () => setList($('#list').hidden);
 $('#zoom-in').onclick = () => fly(zoomAt(1.35), 220);
 $('#zoom-out').onclick = () => fly(zoomAt(1 / 1.35), 220);
 $('#zoom-reset').onclick = () => fly(zoomAt(1 / view.z), 260);
-// The whole map is unreadable on a phone, so there the button opens a jump menu instead.
-$('#fit').onclick = () => {
-  if (!small()) return fly(fitBox(bounds, 1));
-  $('#menu').replaceChildren(...areas.map(a => {
-    const b = make('button', '', `${esc(a.name)}<span>${a.pill.lastElementChild.textContent}</span>`);
-    b.onclick = () => { $('#menu').hidden = true; fly(fitArea(a), 650); };
-    return b;
-  }));
-  $('#menu').hidden = !$('#menu').hidden;
-};
+$('#fit').onclick = () => fly(fitBox(bounds, 1));
 $('#q').oninput = search;
 $('#q').onkeydown = e => {
   if (e.key === 'Escape') { e.target.value = ''; search(); e.target.blur(); }
@@ -334,6 +353,9 @@ addEventListener('keydown', e => {
   if ($('#figure').open) {
     if (e.key === 'ArrowRight') step(1);
     if (e.key === 'ArrowLeft') step(-1);
+  } else if (e.key === 'Escape' && !$('#menu').hidden) {
+    closeMenu();
+    $('#sessions').focus();
   } else if (e.key === '/' && document.activeElement !== $('#q') && !$('#about').open) {
     e.preventDefault();
     $('#q').focus();
@@ -354,7 +376,7 @@ map.addEventListener('wheel', e => {
 map.addEventListener('pointerdown', e => {
   if (e.button) return;
   cancelAnimationFrame(frame);
-  $('#menu').hidden = true;
+  closeMenu();
   pointers.set(e.pointerId, e);
   if (pointers.size === 1) moved = false;
   pinch = null;
@@ -400,13 +422,15 @@ let wasSmall = small();
 addEventListener('resize', () => {
   if (small() === wasSmall) return draw();
   wasSmall = small();
-  $('#menu').hidden = true;
+  closeMenu();
   place();
   view = home();
   draw();
 });
 
-setGroup('topic');
+place();
+fly(home(), 0);
+search();
 const linked = byKey(location.hash.slice(1));
 if (linked) { fly(fitBox(cardBox(linked), .8), 0); show(linked); }
 addEventListener('hashchange', () => { const f = byKey(location.hash.slice(1)); if (f) show(f); });

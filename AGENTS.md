@@ -1,6 +1,6 @@
 # For AI assistants
 
-This repository holds 394 teaser figures from UIST 2023–2025 papers.
+This repository holds 614 teaser figures from UIST 2023–2026 papers.
 
 ## Find figures
 
@@ -12,21 +12,20 @@ This repository holds 394 teaser figures from UIST 2023–2025 papers.
 | `image` | Path of the image in this repository |
 | `title`, `authors`, `venue`, `year`, `doi`, `url` | The paper |
 | `caption` | Full figure caption |
-| `session` | Official conference session |
-| `topic` | Our grouping of sessions: `XR`, `Haptics`, `Input & Sensing`, `Fabrication & Materials`, `Textiles`, `Accessibility`, `Collaboration & Society`, `Creativity & Media`, `AI & Automation`, `UI & Programming Tools`, `Text, Data & Learning` |
+| `session` | Official conference session. Titles change every year |
 | `license`, `license_url` | Creative Commons license, or `null` when there is no open license |
 | `width`, `height` | Image size in pixels |
 | `sheet` | Overview image that contains this figure |
 | `similar` | Up to six ids of figures that look alike, best first. Matched by an image model, not checked by hand. May be empty |
 
-**By subject**, search the text. Each paper has only one topic, taken from its session, so search titles and captions across topics too.
+**By subject**, search the text. Each paper belongs to one session, and related sessions have different names each year, so search paper titles and captions too.
 
 ```bash
-jq -r 'select(.topic=="Haptics" and .license=="CC BY 4.0") | [.id, .title, .image] | @tsv' figures.jsonl
+jq -r 'select((.session | test("haptic"; "i")) and .license=="CC BY 4.0") | [.id, .title, .image] | @tsv' figures.jsonl
 grep -i "exploded view" figures.jsonl | jq -r .image
 ```
 
-**By look**, such as layout, color, or photo plus diagram, start with the 26 images in `sheets/`. They show all 394 figures by topic, each with its id and license. Pick candidates there, then open the full images. Once you have one good example, follow its `similar` ids to find more. Captions rarely describe visual style, so do not judge a design from its caption.
+**By look**, such as layout, color, or photo plus diagram, start with the 32 images in `sheets/`. They show all 614 figures by year and session, each with its id, session and license. Pick candidates there, then open the full images. Once you have one good example, follow its `similar` ids to find more. Captions rarely describe visual style, so do not judge a design from its caption.
 
 `thumbs/`, `data.js`, `app.js`, `style.css` and `index.html` belong to the web gallery. You do not need them.
 
