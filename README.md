@@ -1,8 +1,8 @@
 # HCI Figures
 
-2622 teaser figures from CHI and UIST 2023–2026, with captions and metadata. Browse [both conferences](https://dearbobby9.github.io/hci-figures/), [CHI](https://dearbobby9.github.io/hci-figures/?venue=CHI) or [UIST](https://dearbobby9.github.io/hci-figures/?venue=UIST), or give this repository to an AI assistant.
+[Browse all 2755 figures](https://dearbobby9.github.io/hci-figures/) · [CHI](https://dearbobby9.github.io/hci-figures/?venue=CHI) · [UIST](https://dearbobby9.github.io/hci-figures/?venue=UIST) · [IMWUT](https://dearbobby9.github.io/hci-figures/?venue=IMWUT)
 
-A teaser is a full-width Figure 1 on a paper's first page. 2622 of the 5615 papers have one.
+We collected 2755 teaser figures from 6547 papers in CHI, UIST, and IMWUT (2023–2026). A teaser is a full-width Figure 1 on the first page of a paper.
 
 ## Use it with an AI assistant
 
@@ -10,7 +10,7 @@ A teaser is a full-width Figure 1 on a paper's first page. 2622 of the 5615 pape
 git clone --depth 1 https://github.com/DearBobby9/hci-figures
 ```
 
-Open the folder in Claude Code, Codex, Cursor, or a similar tool and ask, for example:
+Open the folder in Claude Code, Codex, Cursor, or a similar tool and try one of these questions.
 
 - "Show me how haptics papers combine a device photo with a diagram in one teaser."
 - "Find five teasers that explain a pipeline from left to right, and compare their layouts."
@@ -22,12 +22,12 @@ Open the folder in Claude Code, Codex, Cursor, or a similar tool and ask, for ex
 | Path | Contents |
 |---|---|
 | `figures.jsonl` | One line per figure: title, authors, caption, session, license, image path, and paper link |
-| `images/cc/` | 1908 figures with a recorded Creative Commons license or CC0 dedication |
-| `images/no-open-license/` | 714 figures with no verified open license for the source copy |
-| `sheets/` | 134 overview images showing every figure by year and session for quick visual scanning |
+| `images/cc/` | 1990 figures with a recorded Creative Commons license or CC0 dedication |
+| `images/no-open-license/` | 765 figures with no verified open license for the source copy |
+| `sheets/` | 142 overview images grouped by publication year and session or issue |
 | `index.html` and `thumbs/` | The gallery |
 
-Sessions come from the official conference programs.
+CHI and UIST figures follow the conference programs. IMWUT figures are grouped by publication year. For papers we matched to the UbiComp program, we show the session and the year of the presentation. For the rest, we use the journal issue.
 
 ## Rights
 

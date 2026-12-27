@@ -62,7 +62,7 @@ for (const [slug, [names, rows]] of Object.entries(editions)) {
   groups.push({ name: where, slug, venue: vName, year, sessions, figures: sessions.flatMap(s => s.figures) });
 }
 
-// Order venues by total figure count descending (e.g. CHI -> IMWUT -> UIST) and sync top bar buttons.
+// Order venues by total figure count descending and sync the top bar.
 const venueTotals = new Map();
 for (const g of groups) venueTotals.set(g.venue, (venueTotals.get(g.venue) || 0) + g.figures.length);
 const venueOrder = [...venueTotals.keys()].sort((a, b) => venueTotals.get(b) - venueTotals.get(a) || a.localeCompare(b));
@@ -115,11 +115,16 @@ function loadData(action) {
     }
     for (let i = 0; i < F.length; i++) {
       const f = F[i], row = data.rows[i];
-      const [authors, caption, doi, width, height, licenseId, versionUrl, similar, image] = row;
+      const [authors, caption, doi, width, height, licenseId, versionUrl, similar, image, journal] = row;
       Object.assign(f, { authors, caption, doi, width, height, image, version_url: versionUrl });
+      if (journal) {
+        const [volume, issue, article, presentationYear] = journal;
+        // The group itself names the issue when there is no program entry.
+        f.publication = (presentationYear ? `Vol. ${volume}, Issue ${issue} · ` : '') + `Article ${article}`;
+      }
       [f.license, f.license_url, f.license_source] = data.rights[licenseId];
       f.similar = similar.map(j => F[j].id);
-      f.text = [f.title, f.authors.join(' '), f.caption, f.where, f.session, f.doi, f.id].join(' ').toLowerCase();
+      f.text = [f.title, f.authors.join(' '), f.caption, f.where, f.session, f.publication, f.doi, f.id].join(' ').toLowerCase();
     }
     ready = true;
     finish();
@@ -558,10 +563,15 @@ function draw() {
 
   // Position top year axis pills & left venue axis headers in overview mode.
   const showAxes = boards && z < 0.14;
-  const activeLaneTop = venue && laneBoxes.has(venue) ? laneBoxes.get(venue).y : 0;
+  const activeLaneTop = laneBoxes.get(venue)?.y || 0;
+  // Keep the year buttons in the gap above a focused UIST or IMWUT row.
+  const tight = activeLaneTop > 0 && LANE_GAP * z < 68;
+  const sy = Y(activeLaneTop) - (tight ? 22 : 36);
+  const showYears = showAxes && sy > 96 && sy < innerHeight && (!tight || LANE_GAP * z >= 44);
+  labels.classList.toggle('tight', tight);
   for (const ya of yearAxes) {
-    const sx = X(ya.cx), sy = Y(activeLaneTop) - 36;
-    const on = showAxes && sx > -80 && sx < innerWidth + 80 && sy > 96 && sy < innerHeight + 40;
+    const sx = X(ya.cx);
+    const on = showYears && sx >= 34 && sx <= innerWidth - 34;
     ya.el.hidden = !on;
     if (on) ya.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
   }
@@ -581,7 +591,7 @@ function draw() {
     if (boards) {
       const bw = Math.max(88, a.w * z);
       a.badge.style.width = bw + 'px';
-      a.badge.style.transform = `translate(${X(a.x)}px,${Y(a.y) - 6}px) translateY(-100%)`;
+      a.badge.style.transform = `translate(${X(a.x)}px,${Y(a.y) - (tight ? 2 : 6)}px) translateY(-100%)`;
       overview(a, z);
       continue;
     }
@@ -635,10 +645,11 @@ function fitArea(area) {
   return { z, x: a.l + Math.max(0, (a.r - a.l - area.w * z) / 2) - area.x * z, y: a.t - area.y * z };
 }
 const cardBox = f => ({ x: f.x, y: f.y, w: CARD, h: f.H });
-function home() {
-  if (small()) return fitArea(activeAreas()[0] || areas[0]);
-  const target = (venue && laneBoxes.get(venue)) || bounds;
-  return fitBox(target, 1, { axis: true });
+let homeView;
+function goHome(ms) {
+  homeView = small() ? fitArea(activeAreas()[0] || areas[0])
+                     : fitBox(laneBoxes.get(venue) || bounds, 1, { axis: true });
+  fly(homeView, ms);
 }
 
 function zoomAt(factor, x = innerWidth / 2, y = innerHeight / 2) {
@@ -920,7 +931,8 @@ function show(f) {
   $('#f-title').innerHTML = highlight(f.title);
   $('#f-authors').innerHTML = highlight(f.authors.join(', '));
   $('#f-caption').innerHTML = highlight(f.caption);
-  $('#f-where').innerHTML = `<b>${f.where}</b><span>${highlight(f.session)}</span>`;
+  $('#f-where').innerHTML = `<b>${esc(f.where)}</b><span>${highlight(f.session)}</span>`
+    + (f.publication ? `<span>${highlight(f.publication)}</span>` : '');
   $('#f-link').href = 'https://doi.org/' + f.doi;
   const version = $('#f-version');
   version.hidden = !f.version_url;
@@ -960,7 +972,7 @@ $('#close').onclick = () => $('#figure').close();
 $('#about-open').onclick = () => $('#about').showModal();
 $('#about-close').onclick = () => $('#about').close();
 const years = F.map(f => f.year);
-const venues = venueOrder.join(' and ');
+const venues = new Intl.ListFormat('en-US').format(venueOrder);
 $('#about-count').textContent = `${venues} ${Math.min(...years)}–${Math.max(...years)} · ${F.length.toLocaleString('en-US')} of ${PAPERS.toLocaleString('en-US')} papers have a full-width Figure 1 on the first page.`;
 $('#about-contact').innerHTML = `To have a figure removed, write to <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>. We take it down within 72 hours.`;
 $('#about-repo').href = REPO;
@@ -981,7 +993,7 @@ $('#zoom-out').onclick = () => fly(zoomAt(1 / 1.35), 220);
 $('#zoom-reset').onclick = () => fly(zoomAt(1 / view.z), 260);
 $('#fit').onclick = () => {
   if (venue && !small()) setVenue('', true);
-  else fly(fitBox(bounds, 1, { axis: true }), 540);
+  else goHome(540);
 };
 query.oninput = () => {
   pending = null;
@@ -989,7 +1001,7 @@ query.oninput = () => {
 };
 function setVenue(name, animate = true) {
   if (name === venue && animate) {
-    if (!small()) fly(home(), 540);
+    if (!small()) goHome(540);
     return;
   }
   pending = null;
@@ -1004,12 +1016,12 @@ function setVenue(name, animate = true) {
   if (small()) {
     place();
     search();
-    fly(home(), 0);
+    goHome(0);
   } else {
     order = activeAreas().flatMap(a => a.figures);
     syncFocusStyles();
     search();
-    if (animate) fly(home(), 620);
+    if (animate) goHome(620);
   }
 }
 for (const button of venueButtons) button.onclick = () => setVenue(button.dataset.venue, true);
@@ -1109,11 +1121,17 @@ function refresh() {
   for (const b of venueButtons) b.setAttribute('aria-pressed', b.dataset.venue === venue);
   place();
   search();
-  fly(home(), 0);
+  goHome(0);
 }
 let wasSmall = small();
 addEventListener('resize', () => {
-  if (small() === wasSmall) return listPanel.hidden ? requestDraw() : renderList();
+  if (small() === wasSmall) {
+    // Refit the overview, while preserving a user's manual pan or zoom.
+    if (view === homeView) goHome(0);
+    else if (listPanel.hidden) requestDraw();
+    if (!listPanel.hidden) renderList();
+    return;
+  }
   wasSmall = small();
   closeMenu();
   refresh();
