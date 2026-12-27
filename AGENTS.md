@@ -1,6 +1,6 @@
 # For AI assistants
 
-This repository holds 2755 teaser figures from CHI, UIST, and IMWUT 2023–2026 papers.
+This repository holds 3550 first figures from CHI, UIST, and IMWUT (2023–2026). CHI and UIST include only full-width Figure 1 on the first page. IMWUT includes every Figure 1, regardless of page or width.
 
 ## Find figures
 
@@ -14,6 +14,7 @@ This repository holds 2755 teaser figures from CHI, UIST, and IMWUT 2023–2026 
 | `caption` | Full figure caption |
 | `session` | Group shown in the gallery. For IMWUT this is the UbiComp year and session, or the journal issue if we found no match |
 | `volume`, `issue`, `article` | IMWUT volume, issue, and article number. The `year` field always refers to publication |
+| `paper_page`, `is_teaser` | IMWUT page number, excluding repository covers, and whether Figure 1 spans the full width of the first page |
 | `presentation_year`, `program_session` | IMWUT presentation year and session name from the UbiComp program. Both are `null` without a match |
 | `license`, `license_url` | Creative Commons license or CC0, or `null` if no open license was verified |
 | `license_source`, `version_url` | Source of the license record and, when available, the exact arXiv version used for the image |
@@ -28,7 +29,7 @@ jq -r 'select((.session | test("haptic"; "i")) and .license=="CC BY 4.0") | [.id
 grep -i "exploded view" figures.jsonl | jq -r .image
 ```
 
-**By look**, such as layout, color, or photo plus diagram, start with the 142 images in `sheets/`. They show all 2755 figures by year and session or issue, each with its id and license. Pick candidates there, then open the full images. Once you have one good example, follow its `similar` ids to find more. Captions rarely describe visual style, so do not judge a design from its caption.
+**By look**, such as layout, color, or photo plus diagram, start with the 183 images in `sheets/`. They show all 3550 figures by year and session or issue, each with its id and license. Pick candidates there, then open the full images. Once you have one good example, follow its `similar` ids to find more. Captions rarely describe visual style, so do not judge a design from its caption.
 
 `thumbs/`, `map.js`, `details.js`, `data.js`, `app.js`, `style.css` and `index.html` belong to the web gallery. You do not need them.
 

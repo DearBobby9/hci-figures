@@ -1,8 +1,10 @@
 # HCI Figures
 
-[Browse all 2755 figures](https://dearbobby9.github.io/hci-figures/) · [CHI](https://dearbobby9.github.io/hci-figures/?venue=CHI) · [UIST](https://dearbobby9.github.io/hci-figures/?venue=UIST) · [IMWUT](https://dearbobby9.github.io/hci-figures/?venue=IMWUT)
+[Browse all 3550 figures](https://dearbobby9.github.io/hci-figures/) · [CHI](https://dearbobby9.github.io/hci-figures/?venue=CHI) · [UIST](https://dearbobby9.github.io/hci-figures/?venue=UIST) · [IMWUT](https://dearbobby9.github.io/hci-figures/?venue=IMWUT)
 
-We collected 2755 teaser figures from 6547 papers in CHI, UIST, and IMWUT (2023–2026). A teaser is a full-width Figure 1 on the first page of a paper.
+The gallery shows Figure 1 from 3550 of the 6547 papers in CHI, UIST, and IMWUT (2023–2026).
+
+For CHI and UIST, we include teasers where Figure 1 spans the full width of the first page. For IMWUT, we include every Figure 1, regardless of page or width. Each IMWUT entry lists the page where the figure appears, counting from the first page of the article.
 
 ## Use it with an AI assistant
 
@@ -12,8 +14,8 @@ git clone --depth 1 https://github.com/DearBobby9/hci-figures
 
 Open the folder in Claude Code, Codex, Cursor, or a similar tool and try one of these questions.
 
-- "Show me how haptics papers combine a device photo with a diagram in one teaser."
-- "Find five teasers that explain a pipeline from left to right, and compare their layouts."
+- "Show me how haptics papers combine a device photo with a diagram in the same figure."
+- "Find five figures that explain a pipeline from left to right, and compare their layouts."
 
 [AGENTS.md](AGENTS.md) tells the assistant how to search the figures and what it may do with them.
 
@@ -22,9 +24,9 @@ Open the folder in Claude Code, Codex, Cursor, or a similar tool and try one of 
 | Path | Contents |
 |---|---|
 | `figures.jsonl` | One line per figure: title, authors, caption, session, license, image path, and paper link |
-| `images/cc/` | 1990 figures with a recorded Creative Commons license or CC0 dedication |
-| `images/no-open-license/` | 765 figures with no verified open license for the source copy |
-| `sheets/` | 142 overview images grouped by publication year and session or issue |
+| `images/cc/` | 2436 figures with a recorded Creative Commons license or CC0 dedication |
+| `images/no-open-license/` | 1114 figures with no verified open license for the source copy |
+| `sheets/` | 183 overview images grouped by publication year and session or issue |
 | `index.html` and `thumbs/` | The gallery |
 
 CHI and UIST figures follow the conference programs. IMWUT figures are grouped by publication year. For papers we matched to the UbiComp program, we show the session and the year of the presentation. For the rest, we use the journal issue.

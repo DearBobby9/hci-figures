@@ -62,10 +62,8 @@ for (const [slug, [names, rows]] of Object.entries(editions)) {
   groups.push({ name: where, slug, venue: vName, year, sessions, figures: sessions.flatMap(s => s.figures) });
 }
 
-// Order venues by total figure count descending and sync the top bar.
-const venueTotals = new Map();
-for (const g of groups) venueTotals.set(g.venue, (venueTotals.get(g.venue) || 0) + g.figures.length);
-const venueOrder = [...venueTotals.keys()].sort((a, b) => venueTotals.get(b) - venueTotals.get(a) || a.localeCompare(b));
+// Preserve the edition order across the canvas, menu and list as collections grow.
+const venueOrder = [...new Set(groups.map(g => g.venue))];
 const venueSet = new Set(venueOrder.map(v => v.toLowerCase()));
 {
   const bar = $('#venues');
@@ -118,9 +116,9 @@ function loadData(action) {
       const [authors, caption, doi, width, height, licenseId, versionUrl, similar, image, journal] = row;
       Object.assign(f, { authors, caption, doi, width, height, image, version_url: versionUrl });
       if (journal) {
-        const [volume, issue, article, presentationYear] = journal;
+        const [volume, issue, article, presentationYear, page] = journal;
         // The group itself names the issue when there is no program entry.
-        f.publication = (presentationYear ? `Vol. ${volume}, Issue ${issue} · ` : '') + `Article ${article}`;
+        f.publication = (presentationYear ? `Vol. ${volume}, Issue ${issue} · ` : '') + `Article ${article} · p. ${page}`;
       }
       [f.license, f.license_url, f.license_source] = data.rights[licenseId];
       f.similar = similar.map(j => F[j].id);
@@ -973,7 +971,7 @@ $('#about-open').onclick = () => $('#about').showModal();
 $('#about-close').onclick = () => $('#about').close();
 const years = F.map(f => f.year);
 const venues = new Intl.ListFormat('en-US').format(venueOrder);
-$('#about-count').textContent = `${venues} ${Math.min(...years)}–${Math.max(...years)} · ${F.length.toLocaleString('en-US')} of ${PAPERS.toLocaleString('en-US')} papers have a full-width Figure 1 on the first page.`;
+$('#about-count').textContent = `${venues} ${Math.min(...years)}–${Math.max(...years)} · Figure 1 from ${F.length.toLocaleString('en-US')} of ${PAPERS.toLocaleString('en-US')} papers.`;
 $('#about-contact').innerHTML = `To have a figure removed, write to <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>. We take it down within 72 hours.`;
 $('#about-repo').href = REPO;
 
