@@ -1,6 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const { papers: PAPERS, contact: CONTACT, repository: REPO, atlases, previews, editions, version } = window.GALLERY_MAP;
+const { papers: PAPERS, contact: CONTACT, repository: REPO, atlases, previews, editions, version, prefixes, partSize, rights } = window.GALLERY_MAP;
 const CARD = 300, GAP = 16, CLUSTER = 3 * CARD + 2 * GAP;
 const YEAR_HEAD = 150, SESSION_HEAD = 64, SESSION_GAP = 80, PAD = 70;
 const YEAR_GAP = 1600, LANE_GAP = 2500, MOBILE_GAP = 160;
@@ -53,7 +53,8 @@ for (const [slug, [names, rows]] of Object.entries(editions)) {
   for (const [key, i, v, imgH, x, y, h, title, author] of rows) {
     const id = slug + '-' + key;
     const f = { id, key, v, imgH, H: imgH + 77, tile: [x, y, 96, h], title, author, where,
-                session: names[i], venue: vName, year, slug, index: F.length };
+                session: names[i], group: sessions[i], venue: vName, year, slug, index: F.length,
+                doi: prefixes[slug] + key };
     sessions[i].figures.push(f);
     F.push(f);
     byId.set(id, f);
@@ -84,60 +85,149 @@ const venueSet = new Set(venueOrder.map(v => v.toLowerCase()));
   venue = venueButtons.some(b => b.dataset.venue === initialVenue) ? initialVenue : '';
 }
 
-let ready = false, loading = false, pending = null;
+// Card order also defines the boundaries of the small, independently loadable
+// detail files. A separate text index handles search. The complete detail
+// index can recover either path if an individual script fails to load.
+const reading = groups.flatMap(g => g.figures);
+const byVenue = new Map(venueOrder.map(v => [v, reading.filter(f => f.venue === v)]));
+const orderedFigures = () => byVenue.get(venue) || reading;
+reading.forEach((f, i) => { f.part = Math.floor(i / partSize); });
+const inFlight = new Map();
+window.GALLERY_PARTS = Object.create(null);
+let ready = false, loading = false, indexing = false, indexed = false, pending = null, wanted = null;
+const retry = $('#retry');
+function busy() {
+  if (loading || indexing || inFlight.size) document.body.setAttribute('aria-busy', 'true');
+  else document.body.removeAttribute('aria-busy');
+}
+
+function hydrate(f, row) {
+  if (f.authors) return;
+  const [authors, caption, , width, height, licenseId, versionUrl, similar, image, info] = row;
+  f.authors = authors;
+  f.caption = caption;
+  f.width = width;
+  f.height = height;
+  f.image = image;
+  f.version_url = versionUrl;
+  if (info.length === 2) {
+    f.publication = info[1] + ' · p. ' + info[0];
+  } else {
+    const [volume, issue, article, presentationYear, page] = info;
+    f.publication = (presentationYear ? `Vol. ${volume}, Issue ${issue} · ` : '') + `Article ${article} · p. ${page}`;
+  }
+  [f.license, f.license_url, f.license_source] = rights[licenseId];
+  f.similar = similar.map(j => F[j].id);
+}
+
 function loadData(action) {
   if (ready) { action?.(); return; }
   if (action) pending = action;
   if (loading) return;
   loading = true;
-  const script = document.createElement('script');
-  const retry = $('#retry');
+  busy();
   retry.hidden = true;
-  document.body.setAttribute('aria-busy', 'true');
+  const script = document.createElement('script');
   function finish() {
     loading = false;
-    document.body.removeAttribute('aria-busy');
+    busy();
     script.remove();
   }
   script.onerror = () => {
     finish();
     retry.hidden = false;
-    if (terms().length) $('#count').textContent = 'Unavailable';
+    if (terms().length && !hits) $('#count').textContent = 'Unavailable';
   };
   script.onload = () => {
     const data = window.GALLERY_DETAILS;
     delete window.GALLERY_DETAILS;
-    if (data?.version !== version || data.rows?.length !== F.length) {
+    if (data?.version !== version || data.rows?.length !== F.length ||
+        !data.rows.every((r, i) => r[2] === F[i].doi)) {
       script.onerror();
       return;
     }
     for (let i = 0; i < F.length; i++) {
-      const f = F[i], row = data.rows[i];
-      const [authors, caption, doi, width, height, licenseId, versionUrl, similar, image, journal] = row;
-      Object.assign(f, { authors, caption, doi, width, height, image, version_url: versionUrl });
-      if (journal) {
-        const [volume, issue, article, presentationYear, page] = journal;
-        // The group itself names the issue when there is no program entry.
-        f.publication = (presentationYear ? `Vol. ${volume}, Issue ${issue} · ` : '') + `Article ${article} · p. ${page}`;
-      }
-      [f.license, f.license_url, f.license_source] = data.rights[licenseId];
-      f.similar = similar.map(j => F[j].id);
+      const f = F[i];
+      hydrate(f, data.rows[i]);
       f.text = [f.title, f.authors.join(' '), f.caption, f.where, f.session, f.publication, f.doi, f.id].join(' ').toLowerCase();
     }
-    ready = true;
+    ready = indexed = true;
     finish();
     const next = pending;
     pending = null;
     if (terms().length) search();
+    else if (!listPanel.hidden) list();
+    if (wanted) show(wanted);
     next?.();
   };
   script.src = 'details.js?v=' + version;
   document.head.append(script);
 }
-$('#retry').onclick = () => loadData();
-query.addEventListener('pointerdown', () => loadData());
-query.addEventListener('focus', () => loadData());
-$('#view').addEventListener('pointerdown', () => loadData());
+retry.onclick = () => loadData();
+
+// Author names, captions and original labels are already normalized at build
+// time. A search does not need the full details or related images for each hit.
+function loadSearch() {
+  if (indexing || loading || indexed) return;
+  indexing = true;
+  busy();
+  const script = document.createElement('script');
+  script.onload = script.onerror = () => {
+    const data = window.GALLERY_SEARCH;
+    delete window.GALLERY_SEARCH;
+    indexing = false;
+    script.remove();
+    busy();
+    if (indexed || loading) return;
+    if (data?.version !== version || data.rows?.length !== F.length) return loadData();
+    for (let i = 0; i < F.length; i++) {
+      const f = F[i];
+      f.text = (f.title + ' ' + f.where + ' ' + f.session + ' ' + f.doi + ' ' + f.id).toLowerCase()
+        + ' ' + data.rows[i];
+    }
+    indexed = true;
+    const next = pending;
+    pending = null;
+    if (terms().length) search(true);
+    next?.();
+  };
+  script.src = 'search.js?v=' + version;
+  document.head.append(script);
+}
+
+function loadPart(f, action) {
+  if (f.authors) { action(); return; }
+  if (loading) return; // Full index completion renders the current view.
+  const n = f.part;
+  if (inFlight.has(n)) { inFlight.get(n).push(action); return; }
+  const callbacks = [action], script = document.createElement('script');
+  inFlight.set(n, callbacks);
+  busy();
+  function finish() {
+    delete window.GALLERY_PARTS[n];
+    inFlight.delete(n);
+    script.remove();
+    busy();
+  }
+  script.onerror = () => {
+    finish();
+    if (!ready) loadData(); // A stale or missing part cannot leave an empty dialog.
+  };
+  script.onload = () => {
+    const data = window.GALLERY_PARTS[n], start = n * partSize;
+    if (data?.version !== version || data.start !== start ||
+        data.rows?.length !== Math.min(partSize, F.length - start) ||
+        !data.rows.every((row, j) => row[2] === reading[start + j].doi)) {
+      script.onerror();
+      return;
+    }
+    data.rows.forEach((row, j) => hydrate(reading[start + j], row));
+    finish();
+    for (const done of callbacks) done();
+  };
+  script.src = 'papers/' + n + '.js?v=' + version;
+  document.head.append(script);
+}
 
 const shortest = heights => heights.indexOf(Math.min(...heights));
 function label(cls, text, onclick) {
@@ -202,7 +292,7 @@ function place() {
   const compact = small();
   const selected = compact ? groups.filter(g => !venue || g.venue === venue) : groups;
   if (compact) for (const a of groups) {
-    if (a.board) { a.zone.replaceChildren(); a.board = null; }
+    if (a.board) { a.zone.replaceChildren(); a.zone.classList.remove('no-hits'); a.board = null; }
   }
   for (const f of mounted) removeCard(f);
   for (const s of visibleLabels) s.label = null;
@@ -334,14 +424,15 @@ function place() {
     bounds = { x: 0, y: 0, w: totalW, h: totalH };
   }
 
-  order = activeAreas().flatMap(a => a.figures);
+  order = orderedFigures();
   syncFocusStyles();
 }
 
 function mountArea(a, compact) {
   const theme = themeFor(a.venue);
-  const badgeHtml = `<strong><i class="vdot" style="--vcolor:${theme.color}"></i>${esc(a.name)}</strong><span></span>`;
+  const badgeHtml = `<strong><i class="vdot" style="--vcolor:${theme.color}"></i>${esc(a.venue)}<b>${a.year}</b></strong><span></span>`;
   a.badge = label('board-badge', badgeHtml, () => focusEdition(a));
+  a.badge.title = a.name;
   a.title = label('year', `<i class="vdot" style="--vcolor:${theme.color}"></i>${esc(a.name)}<span></span>`, () => focusEdition(a));
   if (!a.zone) {
     a.zone = make('div', 'zone');
@@ -371,7 +462,8 @@ function counts() {
   for (const a of areas) {
     let n = 0;
     for (const s of a.sessions) {
-      s.count = matches ? s.figures.reduce((k, f) => k + matches.has(f), 0) : s.figures.length;
+      s.count = !matches ? s.figures.length : hits.length <= 1 ? +(hits[0]?.group === s)
+        : s.figures.reduce((k, f) => k + matches.has(f), 0);
       n += s.count;
       if (s.label) s.label.classList.toggle('none', !s.count);
     }
@@ -445,6 +537,7 @@ function paintBoard(a, img, pixels) {
     }
   }
   a.zone.replaceChildren(canvas);
+  a.zone.classList.remove('no-hits');
   a.board = { canvas, pixels, inner: a.inner, version: 0 };
 }
 
@@ -453,7 +546,9 @@ function shade(a) {
   const b = a.board, key = matches ? queryVersion : 0;
   if (b.version === key) return;
   b.version = key;
-  if (!matches) {
+  const empty = !!matches && a.count === 0;
+  a.zone.classList.toggle('no-hits', empty);
+  if (!matches || empty) {
     b.mask?.remove();
     b.mask = null;
     return;
@@ -470,7 +565,7 @@ function shade(a) {
   ctx.fillStyle = 'rgba(255,255,255,.9)';
   ctx.fillRect(0, 0, b.mask.width, b.mask.height);
   ctx.strokeStyle = '#2559d6';
-  for (const f of a.figures) {
+  for (const f of hits.length === 1 ? hits : a.figures) {
     if (!matches.has(f)) continue;
     const x = (f.x - a.x) * sx, y = (f.y - a.y) * sy;
     ctx.clearRect(x, y, CARD * sx, f.H * sy);
@@ -480,7 +575,7 @@ function shade(a) {
 
 function overview(a, z) {
   const target = (CARD - 14) * z * devicePixelRatio;
-  let pixels = target <= 28 ? 24 : target <= 37 ? 32 : 96;
+  let pixels = target <= 12 ? 12 : target <= 28 ? 24 : target <= 37 ? 32 : 96;
   let img = sprite((previews[pixels] || atlases)[a.slug]);
   if (img && !img.naturalWidth) {
     pixels = pixels === 96 ? 24 : 96;
@@ -513,8 +608,12 @@ function mountCard(f) {
   const b = f.el = make('button', 'card', '<span class="preview"></span><b></b><i></i>');
   b.dataset.key = f.key;
   b.lastChild.textContent = f.author + ' · ' + f.where;
-  b.firstChild.style.cssText = `height:${f.imgH}px;background-image:url("${atlas.path}?v=${atlas.v}");` +
+  // On a phone and at reading zoom, an entire year's atlas costs more than
+  // the visible thumbnails. Keep a tiny preview underneath until they decode.
+  const preview = small() || view.z > .49 ? previews[24][f.slug] : atlas;
+  b.firstChild.style.cssText = `height:${f.imgH}px;background-image:url("${preview.path}?v=${preview.v}");` +
     `background-position:${-x * sx}px ${-y * sy}px;background-size:${atlas.width * sx}px ${atlas.height * sy}px`;
+  f.previewWidth = preview === atlas ? 96 : 24;
   b.style.cssText = `width:${CARD}px;left:${f.x}px;top:${f.y}px;--tilt:${((f.index * 37 % 17) / 8 - 1) * .7}deg`;
   b.onclick = () => { if (!moved) show(f); };
   f.level = 0;
@@ -526,10 +625,10 @@ function mountCard(f) {
 
 function sharpen() {
   const { x, y, z } = view, pixels = (CARD - 14) * z * devicePixelRatio;
-  if (pixels <= 96 || !listPanel.hidden) return;
+  if (pixels <= 24 || !listPanel.hidden) return;
   const level = pixels <= 200 ? 1 : 2;
   for (const f of mounted) {
-    if (f.level >= level || x + (f.x + CARD) * z < 0 || x + f.x * z > innerWidth ||
+    if (pixels <= f.previewWidth || f.level >= level || x + (f.x + CARD) * z < 0 || x + f.x * z > innerWidth ||
         y + (f.y + f.H) * z < 0 || y + f.y * z > innerHeight) continue;
     const img = new Image(), card = f.el;
     f.level = level;
@@ -588,6 +687,8 @@ function draw() {
     if (!on) continue;
     if (boards) {
       const bw = Math.max(88, a.w * z);
+      a.badge.classList.toggle('narrow', bw < (matches ? 163 : 132));
+      a.badge.classList.toggle('short', showYears && bw < (matches ? 142 : 110));
       a.badge.style.width = bw + 'px';
       a.badge.style.transform = `translate(${X(a.x)}px,${Y(a.y) - (tight ? 2 : 6)}px) translateY(-100%)`;
       overview(a, z);
@@ -681,24 +782,35 @@ function reveal(f) {
 
 /* ---------- Search ---------- */
 
-function search() {
-  const t = terms();
-  queryVersion++;
-  current = -1;
-  const placeholder = small() ? 'Search' : `Search ${order.length.toLocaleString('en-US')} figures`;
-  if (query.placeholder !== placeholder) query.placeholder = placeholder;
-  if (t.length && !ready) {
-    $('#count').textContent = 'Loading…';
-    loadData();
-    counts();
-    return;
+function exactPaper(term) {
+  if (byId.has(term)) return byId.get(term);
+  const doi = term.replace(/^https?:\/\/(?:dx\.)?doi\.org\//, '');
+  const f = bySuffix.get(doi.slice(1 + Math.max(doi.lastIndexOf('.'), doi.lastIndexOf('/'))));
+  return f && (doi === f.doi || doi === f.key) ? f : null;
+}
+
+// Backspacing revisits the same substrings. Preserve exact substring semantics,
+// including the special case where a venue name is a whole search term.
+const searches = new Map();
+function filterPapers(words) {
+  const key = venue + ':' + words.join(' ');
+  if (searches.has(key)) return searches.get(key);
+  let base = order;
+  const word = words.at(-1);
+  if (word.length > 1 && !venueSet.has(word.slice(0, -1))) {
+    base = searches.get(key.slice(0, -1)) || order;
   }
-  highlightPattern = t.length ? new RegExp('(' + t.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi') : null;
-  hits = t.length ? order.filter(f => t.every(w => venueSet.has(w)
-    ? f.venue.toLowerCase() === w : f.text.includes(w))) : null;
-  matches = hits ? new Set(hits) : null;
-  $('.search').classList.toggle('active', !!hits);
-  $('#count').textContent = hits ? `${hits.length} of ${order.length}` : '';
+  const found = base.filter(f => words.every(w => venueSet.has(w)
+    ? f.venue.toLowerCase() === w : f.text.includes(w)));
+  if (searches.size >= 24) searches.delete(searches.keys().next().value);
+  searches.set(key, found);
+  return found;
+}
+
+let searchFrame = 0;
+function paintSearch() {
+  if (searchFrame) cancelAnimationFrame(searchFrame);
+  searchFrame = 0;
   counts();
   if (!listPanel.hidden) list();
   else {
@@ -710,12 +822,41 @@ function search() {
   if (!$('#menu').hidden) menu();
 }
 
+function search(batch = false) {
+  const t = terms();
+  queryVersion++;
+  current = -1;
+  if (!batch) query.placeholder = small() ? 'Search' : `Search ${order.length.toLocaleString('en-US')} figures`;
+  const direct = t.length === 1 && exactPaper(t[0]);
+  if (t.length && !direct && !indexed) {
+    hits = matches = null;
+    $('#count').textContent = 'Loading…';
+    loadSearch();
+    if (!searchFrame) searchFrame = requestAnimationFrame(paintSearch);
+    return;
+  }
+  highlightPattern = t.length ? new RegExp('(' + t.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi') : null;
+  hits = direct ? (!venue || direct.venue === venue ? [direct] : [])
+    : t.length ? filterPapers(t) : null;
+  matches = hits ? new Set(hits) : null;
+  $('.search').classList.toggle('active', !!hits);
+  $('#count').textContent = hits ? `${hits.length} of ${order.length}` : '';
+  if (batch && listPanel.hidden && $('#menu').hidden) {
+    if (!searchFrame) searchFrame = requestAnimationFrame(paintSearch);
+  } else paintSearch();
+}
+
 function nextHit(step) {
-  if (!ready && terms().length) { loadData(() => nextHit(step)); return; }
+  if (!indexed && !hits && terms().length) {
+    pending = () => nextHit(step);
+    loadSearch();
+    return;
+  }
   if (!hits?.length) return;
   const previous = hits[current];
   current = current < 0 ? (step > 0 ? 0 : hits.length - 1) : (current + step + hits.length) % hits.length;
   const f = hits[current];
+  if (!f.authors) loadPart(f, () => {});
   if (previous?.el) updateCard(previous);
   if (f.el) updateCard(f);
   $('#count').textContent = `${current + 1} of ${hits.length}`;
@@ -756,7 +897,8 @@ function list() {
   }
   listPanel.scrollTop = 0;
   stream.style.height = entries.length ? listHeight + 'px' : '';
-  if (!entries.length) stream.append(make('p', 'empty', 'No figures match this search.'));
+  if (!entries.length) stream.append(make('p', 'empty',
+    'No figures match this search. <a href="without-figures.html">See papers without illustrations</a>'));
   else renderList();
 }
 
@@ -774,8 +916,17 @@ function makeRow(i) {
   const { kind, item: f } = entries[i];
   let el;
   if (kind === 'button') {
-    el = make('button', 'row', `<img decoding="async" width="${f.width}" height="${f.height}" src="${thumb(f, 't')}" alt=""><span><b>${highlight(f.title)}</b><i>${highlight(f.authors.join(', '))}</i><p>${highlight(f.caption)}</p></span>`);
+    el = make('button', 'row', `<img decoding="async" width="286" height="${f.imgH}" src="${thumb(f, 't')}" alt=""><span><b>${highlight(f.title)}</b><i></i><p></p></span>`);
     el.dataset.key = f.key;
+    const fill = () => {
+      el.querySelector('i').innerHTML = highlight(f.authors.join(', '));
+      el.querySelector('p').innerHTML = highlight(f.caption);
+    };
+    if (f.authors) fill();
+    else {
+      el.querySelector('i').textContent = f.author;
+      loadPart(f, () => { if (el.isConnected) fill(); });
+    }
   } else el = make(kind, '', kind === 'h2' ? esc(f.name) : highlight(f.name));
   el.dataset.index = i;
   return el;
@@ -854,7 +1005,8 @@ function scrollToEntry(i) {
 }
 
 function setList(on) {
-  if (on && !ready) { loadData(() => setList(true)); return; }
+  wanted = null;
+  if (searchFrame) paintSearch();
   listPanel.hidden = !on;
   map.hidden = $('#zoom').hidden = on;
   closeMenu();
@@ -918,7 +1070,12 @@ function go(a, s) {
 const byKey = key => bySuffix.get(key) || byId.get(key);
 
 function show(f) {
-  if (!ready) { loadData(() => show(f)); return; }
+  if (!f.authors) {
+    wanted = f;
+    loadPart(f, () => { if (wanted === f) show(f); });
+    return;
+  }
+  wanted = null;
   active = f;
   const img = $('#f-img');
   img.style.background = `center / contain no-repeat url("${thumb(f, 't')}")`; // visible until the large image arrives
@@ -955,11 +1112,12 @@ function show(f) {
 
 /** Steps through search results when there are any, otherwise through the canvas order. */
 function step(d) {
-  const f = active, pool = hits?.includes(f) ? hits : order.includes(f) ? order : F;
+  const f = wanted || active, pool = hits?.includes(f) ? hits : order.includes(f) ? order : F;
   show(pool[(pool.indexOf(f) + d + pool.length) % pool.length]);
 }
 
 $('#figure').onclose = () => {
+  wanted = null;
   history.replaceState(null, '', location.pathname + location.search);
   if ($('#list').hidden && order.includes(active)) reveal(active);
 };
@@ -971,13 +1129,14 @@ $('#about-open').onclick = () => $('#about').showModal();
 $('#about-close').onclick = () => $('#about').close();
 const years = F.map(f => f.year);
 const venues = new Intl.ListFormat('en-US').format(venueOrder);
-$('#about-count').textContent = `${venues} ${Math.min(...years)}–${Math.max(...years)} · Figure 1 from ${F.length.toLocaleString('en-US')} of ${PAPERS.toLocaleString('en-US')} papers.`;
+$('#about-count').textContent = `${venues} ${Math.min(...years)}–${Math.max(...years)} · One illustration each from ${F.length.toLocaleString('en-US')} of ${PAPERS.toLocaleString('en-US')} papers.`;
 $('#about-contact').innerHTML = `To have a figure removed, write to <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>. We take it down within 72 hours.`;
 $('#about-repo').href = REPO;
 
 /* ---------- Controls ---------- */
 
 $('#sessions').onclick = () => {
+  if (searchFrame) paintSearch();
   if (!$('#menu').hidden) return closeMenu();
   menu();
   $('#menu').hidden = false;
@@ -994,15 +1153,15 @@ $('#fit').onclick = () => {
   else goHome(540);
 };
 query.oninput = () => {
-  pending = null;
-  search();
+  wanted = pending = null;
+  search(true);
 };
 function setVenue(name, animate = true) {
   if (name === venue && animate) {
     if (!small()) goHome(540);
     return;
   }
-  pending = null;
+  wanted = pending = null;
   venue = name;
   if (venue) params.set('venue', venue);
   else params.delete('venue');
@@ -1016,7 +1175,7 @@ function setVenue(name, animate = true) {
     search();
     goHome(0);
   } else {
-    order = activeAreas().flatMap(a => a.figures);
+    order = orderedFigures();
     syncFocusStyles();
     search();
     if (animate) goHome(620);
@@ -1137,8 +1296,5 @@ addEventListener('resize', () => {
 
 refresh();
 const linked = byKey(location.hash.slice(1));
-if (linked) {
-  if (order.includes(linked)) fly(fitBox(cardBox(linked), .8), 0);
-  show(linked);
-}
+if (linked) show(linked);
 addEventListener('hashchange', () => { const f = byKey(location.hash.slice(1)); if (f) show(f); });

@@ -1,10 +1,10 @@
 # HCI Figures
 
-[Browse all 3550 figures](https://dearbobby9.github.io/hci-figures/) · [CHI](https://dearbobby9.github.io/hci-figures/?venue=CHI) · [UIST](https://dearbobby9.github.io/hci-figures/?venue=UIST) · [IMWUT](https://dearbobby9.github.io/hci-figures/?venue=IMWUT)
+[Browse all 6297 figures](https://dearbobby9.github.io/hci-figures/) · [CHI](https://dearbobby9.github.io/hci-figures/?venue=CHI) · [UIST](https://dearbobby9.github.io/hci-figures/?venue=UIST) · [IMWUT](https://dearbobby9.github.io/hci-figures/?venue=IMWUT)
 
-The gallery shows Figure 1 from 3550 of the 6547 papers in CHI, UIST, and IMWUT (2023–2026).
+The gallery shows one illustration each from 6297 of the 6547 papers in CHI, UIST, and IMWUT (2023–2026).
 
-For CHI and UIST, we include teasers where Figure 1 spans the full width of the first page. For IMWUT, we include every Figure 1, regardless of page or width. Each IMWUT entry lists the page where the figure appears, counting from the first page of the article.
+We use Figure 1 on any page, at any width. When there is no Figure 1, we use the first available illustration, including appendix figures and images embedded in tables. Each entry gives the original label and the page in the paper. We list [250 papers without illustrations](https://dearbobby9.github.io/hci-figures/without-figures.html) separately.
 
 ## Use it with an AI assistant
 
@@ -24,9 +24,9 @@ Open the folder in Claude Code, Codex, Cursor, or a similar tool and try one of 
 | Path | Contents |
 |---|---|
 | `figures.jsonl` | One line per figure: title, authors, caption, session, license, image path, and paper link |
-| `images/cc/` | 2436 figures with a recorded Creative Commons license or CC0 dedication |
-| `images/no-open-license/` | 1114 figures with no verified open license for the source copy |
-| `sheets/` | 183 overview images grouped by publication year and session or issue |
+| `images/cc/` | 4400 figures with a recorded Creative Commons license or CC0 dedication |
+| `images/no-open-license/` | 1897 figures with no verified open license for the source copy |
+| `sheets/` | 321 overview images grouped by publication year and session or issue |
 | `index.html` and `thumbs/` | The gallery |
 
 CHI and UIST figures follow the conference programs. IMWUT figures are grouped by publication year. For papers we matched to the UbiComp program, we show the session and the year of the presentation. For the rest, we use the journal issue.

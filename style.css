@@ -31,6 +31,7 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; }
   box-shadow: 0 0 0 28px rgb(15 23 42 / .075), 0 110px 320px rgb(15 23 42 / .09); cursor: pointer; }
 .overview .zone:hover { box-shadow: 0 0 0 42px var(--venue-ring, rgb(37 89 214 / .36)), 0 140px 380px rgb(15 23 42 / .14); }
 .overview .zone canvas { display: block; border-radius: inherit; }
+.overview .zone.no-hits canvas { opacity: .1; }
 .overview .zone:not(:empty) { background: #fff; }
 .card { position: absolute; padding: 7px; border-radius: 15px; background: var(--card); box-shadow: var(--shadow); text-align: left;
   transform: rotate(var(--tilt)); transition: opacity .18s, box-shadow .18s; }
@@ -63,6 +64,10 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; }
   color: #1e293b; font-size: 12px; line-height: 18px; text-align: left; }
 .board-badge:hover { color: var(--blue); }
 .board-badge strong { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.board-badge b { font-weight: inherit; }
+.board-badge.narrow { font-size: 11px; gap: 3px; padding-inline: 1px; }
+.board-badge.narrow strong { gap: 3px; }
+.board-badge.narrow .vdot, .board-badge.short b { display: none; }
 .board-badge span { font-size: 11.5px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .vdot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; background: var(--vcolor, var(--ink)); }
 .year { display: inline-flex; align-items: baseline; gap: 8px; font-weight: 700; font-size: 24px; line-height: 30px; letter-spacing: -.01em; }
