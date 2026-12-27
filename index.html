@@ -6,11 +6,11 @@
 <title>HCI Figures</title>
 <meta name="description" content="Browse CHI and UIST teaser figures by conference, year and session. Search papers, authors and captions, or explore visually similar figures.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231a1a1c'/><g fill='%23fff'><rect x='7' y='8' width='8' height='6' rx='1.5'/><rect x='17' y='8' width='8' height='9' rx='1.5'/><rect x='7' y='16' width='8' height='8' rx='1.5'/><rect x='17' y='19' width='8' height='5' rx='1.5'/></g></svg>">
-<link rel="stylesheet" href="style.css?v=a02108a5">
+<link rel="stylesheet" href="style.css?v=379e2bd4">
 </head>
 <body>
-<main id="map" aria-label="Figure canvas"><div id="world"></div><div id="labels"></div></main>
-<main id="list" hidden></main>
+<main id="map" tabindex="0" aria-label="Figure canvas. Use the arrow keys to browse and Enter to open a figure."><div id="world"></div><div id="labels"></div></main>
+<main id="list" aria-label="Figure list" hidden><div id="stream"></div></main>
 
 <header>
   <button class="panel brand" id="about-open" aria-haspopup="dialog">HCI Figures</button>
@@ -29,6 +29,7 @@
   <button class="panel" id="view" aria-pressed="false">List</button>
 </header>
 <nav class="panel" id="menu" aria-label="Sessions" hidden></nav>
+<button class="panel" id="retry" hidden>Couldn’t load paper details. Retry</button>
 
 <div class="panel" id="zoom">
   <button id="zoom-out" aria-label="Zoom out">−</button>
@@ -66,7 +67,7 @@
   <button id="about-close">Close</button>
 </dialog>
 
-<script src="data.js?v=a02108a5"></script>
-<script src="app.js?v=a02108a5"></script>
+<script src="map.js?v=379e2bd4"></script>
+<script src="app.js?v=379e2bd4"></script>
 </body>
 </html>

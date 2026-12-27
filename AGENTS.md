@@ -28,7 +28,7 @@ grep -i "exploded view" figures.jsonl | jq -r .image
 
 **By look**, such as layout, color, or photo plus diagram, start with the 134 images in `sheets/`. They show all 2622 figures by year and session, each with its id, session and license. Pick candidates there, then open the full images. Once you have one good example, follow its `similar` ids to find more. Captions rarely describe visual style, so do not judge a design from its caption.
 
-`thumbs/`, `data.js`, `app.js`, `style.css` and `index.html` belong to the web gallery. You do not need them.
+`thumbs/`, `map.js`, `details.js`, `data.js`, `app.js`, `style.css` and `index.html` belong to the web gallery. You do not need them.
 
 Without a clone, read `https://raw.githubusercontent.com/DearBobby9/hci-figures/main/figures.jsonl` and add an `image` path to `https://raw.githubusercontent.com/DearBobby9/hci-figures/main/`.
 
