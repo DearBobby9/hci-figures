@@ -1,6 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const { papers: PAPERS, contact: CONTACT, repository: REPO, atlases, previews, editions, version, prefixes, partSize, rights } = window.GALLERY_MAP;
+const { papers: PAPERS, contact: CONTACT, repository: REPO, editions, version, prefixes, partSize, rights, labelCount } = window.GALLERY_MAP;
 const CARD = 300, GAP = 16, CLUSTER = 3 * CARD + 2 * GAP;
 const YEAR_HEAD = 150, SESSION_HEAD = 64, SESSION_GAP = 80, PAD = 70;
 const YEAR_GAP = 1600, LANE_GAP = 2500, MOBILE_GAP = 160;
@@ -24,6 +24,19 @@ const themeFor = name => PALETTE[name] || (() => {
 
 const F = [], byId = new Map(), bySuffix = new Map(), groups = [];
 const map = $('#map'), world = $('#world'), labels = $('#labels'), listPanel = $('#list'), query = $('#q');
+// A small native scroll range lets the compositor pan the already painted
+// viewport. Recenter on a margin crossing or scale change, never exposing
+// the hundreds of thousands of world pixels to the browser's scroll bars.
+const PAN = 256;
+map.style.setProperty('--pan', PAN + 'px');
+let scrollX0, scrollY0;
+function panBuffer(dx, dy) {
+  const x = PAN - dx, y = PAN - dy;
+  if (scrollX0 === x && scrollY0 === y) return;
+  scrollX0 = x;
+  scrollY0 = y;
+  map.scrollTo(x, y);
+}
 const params = new URLSearchParams(location.search);
 let venueButtons = [];
 let venue = '';
@@ -45,14 +58,13 @@ function highlight(text) {
   return text.split(highlightPattern).map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join('');
 }
 
-// Map geometry and visible labels fit in a small index. Article text is loaded
-// on intent with a classic script, so a locally opened file works offline too.
+// Initial geometry needs no paper titles, bylines or captions.
 for (const [slug, [names, rows]] of Object.entries(editions)) {
   const vName = slug.slice(0, -4).toUpperCase(), year = Number(slug.slice(-4)), where = `${vName} ${year}`;
   const sessions = names.map(name => ({ name, figures: [] }));
-  for (const [key, i, v, imgH, x, y, h, title, author] of rows) {
+  for (const [key, i, imgH] of rows) {
     const id = slug + '-' + key;
-    const f = { id, key, v, imgH, H: imgH + 77, tile: [x, y, 96, h], title, author, where,
+    const f = { id, key, imgH, H: imgH + 77, v: version, title: '', author: '', where,
                 session: names[i], group: sessions[i], venue: vName, year, slug, index: F.length,
                 doi: prefixes[slug] + key };
     sessions[i].figures.push(f);
@@ -60,7 +72,9 @@ for (const [slug, [names, rows]] of Object.entries(editions)) {
     byId.set(id, f);
     bySuffix.set(key, f);
   }
-  groups.push({ name: where, slug, venue: vName, year, sessions, figures: sessions.flatMap(s => s.figures) });
+  const figures = sessions.flatMap(s => s.figures);
+  figures.forEach((f, i) => { f.offset = i; });
+  groups.push({ name: where, slug, venue: vName, year, sessions, figures });
 }
 
 // Preserve the edition order across the canvas, menu and list as collections grow.
@@ -97,7 +111,7 @@ window.GALLERY_PARTS = Object.create(null);
 let ready = false, loading = false, indexing = false, indexed = false, pending = null, wanted = null;
 const retry = $('#retry');
 function busy() {
-  if (loading || indexing || inFlight.size) document.body.setAttribute('aria-busy', 'true');
+  if (loading || indexing || inFlight.size || labelLoads.size) document.body.setAttribute('aria-busy', 'true');
   else document.body.removeAttribute('aria-busy');
 }
 
@@ -105,6 +119,7 @@ function hydrate(f, row) {
   if (f.authors) return;
   const [authors, caption, , width, height, licenseId, versionUrl, similar, image, info] = row;
   f.authors = authors;
+  assignLabel(f, f.title, authors[0] + (authors.length > 1 ? ' et al.' : ''), f.v);
   f.caption = caption;
   f.width = width;
   f.height = height;
@@ -141,13 +156,14 @@ function loadData(action) {
   script.onload = () => {
     const data = window.GALLERY_DETAILS;
     delete window.GALLERY_DETAILS;
-    if (data?.version !== version || data.rows?.length !== F.length ||
+    if (data?.version !== version || data.rows?.length !== F.length || data.labels?.length !== F.length ||
         !data.rows.every((r, i) => r[2] === F[i].doi)) {
       script.onerror();
       return;
     }
     for (let i = 0; i < F.length; i++) {
       const f = F[i];
+      [f.title, f.v] = data.labels[i];
       hydrate(f, data.rows[i]);
       f.text = [f.title, f.authors.join(' '), f.caption, f.where, f.session, f.publication, f.doi, f.id].join(' ').toLowerCase();
     }
@@ -182,7 +198,7 @@ function loadSearch() {
     if (data?.version !== version || data.rows?.length !== F.length) return loadData();
     for (let i = 0; i < F.length; i++) {
       const f = F[i];
-      f.text = (f.title + ' ' + f.where + ' ' + f.session + ' ' + f.doi + ' ' + f.id).toLowerCase()
+      f.text = (f.where + ' ' + f.session + ' ' + f.doi + ' ' + f.id).toLowerCase()
         + ' ' + data.rows[i];
     }
     indexed = true;
@@ -215,17 +231,58 @@ function loadPart(f, action) {
   };
   script.onload = () => {
     const data = window.GALLERY_PARTS[n], start = n * partSize;
-    if (data?.version !== version || data.start !== start ||
+    if (data?.version !== version || data.start !== start || !Array.isArray(data.labels) ||
         data.rows?.length !== Math.min(partSize, F.length - start) ||
         !data.rows.every((row, j) => row[2] === reading[start + j].doi)) {
       script.onerror();
       return;
+    }
+    for (const [i, title, v] of data.labels) {
+      F[i].title = title;
+      F[i].v = v;
     }
     data.rows.forEach((row, j) => hydrate(reading[start + j], row));
     finish();
     for (const done of callbacks) done();
   };
   script.src = 'papers/' + n + '.js?v=' + version;
+  document.head.append(script);
+}
+
+// Metadata follows the visible cards. Each run is independent of the search
+// index, and partial or stale responses fall back to the complete catalogue.
+const labelLoads = new Set();
+window.GALLERY_LABELS = Object.create(null);
+function assignLabel(f, title, author, crop) {
+  f.title = title;
+  f.author = author;
+  f.v = crop;
+  if (f.el) {
+    f.cardVersion = -1;
+    updateCard(f);
+  }
+}
+function loadLabels(a, f) {
+  if (f.author || loading || ready) return;
+  const n = Math.floor(f.offset / labelCount), id = a.slug + '-' + n;
+  if (labelLoads.has(id)) return;
+  labelLoads.add(id);
+  busy();
+  const script = document.createElement('script');
+  script.onload = script.onerror = () => {
+    const payload = window.GALLERY_LABELS[id];
+    delete window.GALLERY_LABELS[id];
+    labelLoads.delete(id);
+    script.remove();
+    busy();
+    if (ready || loading) return;
+    const start = n * labelCount;
+    if (payload?.version !== version || payload.start !== start ||
+        payload.rows?.length !== Math.min(a.figures.length - start, labelCount) ||
+        !payload.rows.every((r, i) => r[0] === a.figures[start + i].key)) return loadData();
+    payload.rows.forEach((r, i) => assignLabel(a.figures[start + i], r[1], r[2], r[3]));
+  };
+  script.src = 'papers/labels-' + id + '.js?v=' + version;
   document.head.append(script);
 }
 
@@ -289,9 +346,11 @@ function syncFocusStyles() {
 // Desktop keeps every conference in a stable Centered Timeline River coordinate system so
 // switching conferences moves only the camera. Mobile falls back to a filtered single column.
 function place() {
+  lastPan = null;
   const compact = small();
   const selected = compact ? groups.filter(g => !venue || g.venue === venue) : groups;
   if (compact) for (const a of groups) {
+    a.nextBoard = a.cover = null;
     if (a.board) { a.zone.replaceChildren(); a.zone.classList.remove('no-hits'); a.board = null; }
   }
   for (const f of mounted) removeCard(f);
@@ -482,63 +541,58 @@ function counts() {
 
 /* ---------- Map rendering ---------- */
 
-// A distant view is a handful of cached canvas layers, not thousands of
-// transformed buttons. Panning moves the layers without redrawing the photos.
-const sprites = new Map();
-function sprite(info) {
-  if (!sprites.has(info.path)) {
-    const image = new Image();
-    image.onload = image.onerror = requestDraw;
-    image.src = info.path + '?v=' + info.v;
-    sprites.set(info.path, image);
-  }
-  const img = sprites.get(info.path);
-  return img.complete ? img : null;
+// Desktop positions are fixed at build time. Composite a single decoded WebP
+// per edition, with an independent, bounded search overlay.
+const { boards: boardFiles, packs } = window.GALLERY_MAP;
+const brokenBoards = new Set();
+const boardLevels = Object.keys(Object.values(boardFiles)[0][1]).map(Number);
+function boardLevel(z) {
+  const target = 286 * z * devicePixelRatio;
+  return boardLevels.find(n => n >= target) || boardLevels.at(-1);
 }
 
-function paintBoard(a, img, pixels) {
-  // Keep layers bounded even if a future conference is much taller.
-  const scale = Math.min(pixels / (CARD - 14), FAR, 4096 / Math.max(a.w, a.h));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(a.w * scale);
-  canvas.height = Math.ceil(a.h * scale);
-  const ctx = canvas.getContext('2d', { alpha: false });
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const { width, height } = atlases[a.slug];
-  const sx = img.naturalWidth / width, sy = img.naturalHeight / height;
-  ctx.scale(canvas.width / a.w, canvas.height / a.h);
-  ctx.translate(-a.x, -a.y);
-
-  // Subtle top conference accent rule inside each board
-  ctx.fillStyle = themeFor(a.venue).color;
-  ctx.fillRect(a.x, a.y, a.w, 34);
-
-  // Delicate card surface + editorial text-line texture so the 77px caption area reads cleanly at 3–15% zoom.
-  ctx.fillStyle = '#f5f7fa';
-  for (const f of a.figures) ctx.fillRect(f.x, f.y, CARD, f.H);
-  for (const f of a.figures) {
-    const [x, y, w, h] = f.tile;
-    ctx.drawImage(img, x * sx, y * sy, w * sx, h * sy, f.x + 7, f.y + 7, CARD - 14, f.imgH);
-  }
-  if (pixels === 96) {
-    ctx.fillStyle = '#40454d';
-    ctx.font = '600 13px system-ui';
-    for (const f of a.figures) {
-      const words = f.title.match(/.{1,37}(?:\s|$)|\S+/g) || [];
-      for (let i = 0; i < Math.min(2, words.length); i++)
-        ctx.fillText(words[i], f.x + 10, f.y + f.imgH + 29 + 17 * i, 278);
-    }
-  } else {
-    ctx.fillStyle = '#e2e7ef';
-    for (const f of a.figures) {
-      ctx.fillRect(f.x + 10, f.y + f.imgH + 22, CARD * 0.72, 13);
-      ctx.fillRect(f.x + 10, f.y + f.imgH + 45, CARD * 0.46, 11);
-    }
-  }
-  a.zone.replaceChildren(canvas);
+function showBoard(a, picture, pixels) {
+  a.zone.replaceChildren(picture);
   a.zone.classList.remove('no-hits');
-  a.board = { canvas, pixels, inner: a.inner, version: 0 };
+  a.board = { picture, pixels, version: 0 };
+  if (pixels <= 24 && (!a.cover || pixels < a.cover.pixels)) a.cover = { picture, pixels };
+  shade(a);
+}
+
+function overview(a, z) {
+  const [bounds, versions] = boardFiles[a.slug];
+  if (a.w !== bounds[0] || a.h !== bounds[1]) throw Error('Gallery layout changed: ' + a.slug);
+  if (a.board) shade(a);
+  // Avoid fetching intermediate resolutions while the camera is moving.
+  if (inMotion && (a.board || a.nextBoard)) return;
+  const level = inMotion ? boardLevels[1] : boardLevel(z);
+  const ok = n => !brokenBoards.has(a.slug + '-' + n);
+  const pixels = ok(level) ? level : boardLevels.find(n => n > level && ok(n)) || boardLevels.findLast(ok);
+  if (!pixels) return;
+  if (a.board?.pixels === pixels) {
+    a.nextBoard = null;
+    return;
+  }
+  if (a.nextBoard?.pixels === pixels) return;
+  if (a.cover?.pixels === pixels) {
+    a.nextBoard = null;
+    return showBoard(a, a.cover.picture, pixels);
+  }
+  const picture = new Image();
+  const pending = a.nextBoard = { pixels, picture };
+  picture.alt = '';
+  picture.decoding = 'async';
+  picture.src = 'thumbs/boards/' + a.slug + '-' + pixels + '.webp?v=' + versions[pixels];
+  picture.decode().then(() => {
+    if (a.nextBoard !== pending || a.inner === 1) return;
+    a.nextBoard = null;
+    showBoard(a, picture, pixels);
+  }, () => {
+    if (a.nextBoard !== pending) return;
+    a.nextBoard = null;
+    brokenBoards.add(a.slug + '-' + pixels);
+    if (a.inner !== 1) overview(a, view.z);
+  });
 }
 
 // The overlay can change with a query while the thumbnail layer stays intact.
@@ -555,8 +609,9 @@ function shade(a) {
   }
   if (!b.mask) {
     const mask = document.createElement('canvas');
-    mask.width = b.canvas.width;
-    mask.height = b.canvas.height;
+    const scale = Math.min(1, 1536 / Math.max(b.picture.naturalWidth, b.picture.naturalHeight));
+    mask.width = Math.round(b.picture.naturalWidth * scale);
+    mask.height = Math.round(b.picture.naturalHeight * scale);
     a.zone.append(mask);
     b.mask = mask;
   }
@@ -573,19 +628,6 @@ function shade(a) {
   }
 }
 
-function overview(a, z) {
-  const target = (CARD - 14) * z * devicePixelRatio;
-  let pixels = target <= 12 ? 12 : target <= 28 ? 24 : target <= 37 ? 32 : 96;
-  let img = sprite((previews[pixels] || atlases)[a.slug]);
-  if (img && !img.naturalWidth) {
-    pixels = pixels === 96 ? 24 : 96;
-    img = sprite((previews[pixels] || atlases)[a.slug]);
-  }
-  if (img?.naturalWidth && (a.board?.pixels !== pixels || a.board.inner !== a.inner)) {
-    paintBoard(a, img, pixels);
-  }
-  if (a.board) shade(a);
-}
 
 const thumb = (f, size) => `thumbs/${size}/${f.id}.webp?v=${f.v}`;
 function updateCard(f) {
@@ -596,27 +638,153 @@ function updateCard(f) {
   if (cls !== f.el.className) f.el.className = cls;
   if (f.cardVersion !== queryVersion) {
     const title = f.el.children[1];
+    f.el.lastChild.textContent = f.author ? f.author + ' · ' + f.where : f.where;
     if (hit) title.innerHTML = highlight(f.title);
     else title.textContent = f.title;
     f.cardVersion = queryVersion;
   }
 }
 
-function mountCard(f) {
+// A small sheet groups consecutive cards in reading order. At reading
+// scale we only request individual high-resolution images in the viewport.
+function preparePacks(a) {
+  if (a.packed) return;
+  a.packed = true;
+  for (let start = 0; start < a.figures.length; start += packs.count) {
+    const cols = Array(packs.columns).fill(4);
+    const pack = { slug: a.slug, id: start / packs.count, width: 4 + packs.columns * 204 };
+    for (const f of a.figures.slice(start, start + packs.count)) {
+      const c = shortest(cols), h = Math.max(1, Math.round(f.imgH * 200 / 286));
+      f.block = { area: a, pack, x: 4 + 204 * c, y: cols[c], h };
+      cols[c] += h + 4;
+    }
+    pack.height = Math.max(...cols);
+  }
+}
+
+function blockURL(pack, level) {
+  return 'thumbs/' + packs.formats[level - 1][0] + '/' + pack.slug + '-' + pack.id +
+    '.webp?v=' + packs.versions[pack.slug][pack.id][level - 1];
+}
+// Bound retained image references while keeping inflight decodes shared.
+// Each card keeps its current pixels until a replacement is ready.
+const sheetCache = new Map();
+const SHEET_PIXELS = 12 * 1024 * 1024;
+let cachedPixels = 0;
+function sheet(pack, level) {
+  const url = blockURL(pack, level);
+  let state = sheetCache.get(url);
+  if (state) {
+    sheetCache.delete(url);
+    sheetCache.set(url, state);
+    return state;
+  }
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+  const factor = packs.formats[level - 1][1] / 200;
+  const pixels = Math.ceil(pack.width * factor) * Math.ceil(pack.height * factor);
+  state = { img, url, pixels };
+  cachedPixels += pixels;
+  sheetCache.set(url, state);
+  state.decoded = img.decode().then(() => state.ok = true, () => state.ok = false);
+  while (cachedPixels > SHEET_PIXELS && sheetCache.size > 1) {
+    const [key, old] = sheetCache.entries().next().value;
+    cachedPixels -= old.pixels;
+    sheetCache.delete(key);
+  }
+  return state;
+}
+
+function individual(f, level) {
+  const img = new Image(), card = f.el;
+  img.alt = '';
+  img.decoding = 'async';
+  img.src = thumb(f, level > 2 ? 't' : 's');
+  img.decode().then(() => {
+    if (f.el !== card || f.level !== level) return;
+    card.firstChild.replaceChildren(img);
+    card.firstChild.style.backgroundImage = 'none';
+  }, () => {
+    if (f.el !== card || f.level !== level) return;
+    if (level > 2 && !f.preview) individual(f, f.level = 2);
+    else f.level = f.preview;
+  });
+}
+
+function background(el, url, x, y, w, h) {
+  el.style.backgroundPosition = -x + 'px ' + -y + 'px';
+  el.style.backgroundSize = w + 'px ' + h + 'px';
+  el.style.backgroundImage = 'url("' + url + '")';
+}
+function setPreview(f, level) {
+  const { area, pack, x, y, h } = f.block;
+  const card = f.el, el = card.firstChild;
+  // A wheel or pinch can pass through hundreds of thumbnails in a second.
+  // Sample the existing board while in transit, then sharpen the final view.
+  if (zooming && area.board && !sheetCache.has(blockURL(pack, level))) {
+    background(el, area.board.picture.src, f.x - area.x + 7, f.y - area.y + 7, area.w, area.h);
+    f.level = 0;
+    return;
+  }
+  const state = sheet(pack, level);
+  f.level = level;
+  const width = packs.formats[level - 1][1];
+  const pixel = n => Math.round(n * width / 200);
+  const top = pixel(y), sx = 286 / width, sy = f.imgH / Math.max(1, pixel(y + h) - top);
+  const paint = ok => {
+    if (f.el !== card || (f.level !== level && el.childElementCount)) return;
+    if (!ok) {
+      if (f.level === level) individual(f, level);
+      return;
+    }
+    if (f.preview >= level) return;
+    background(el, state.url, pixel(x) * sx, top * sy, state.img.naturalWidth * sx, state.img.naturalHeight * sy);
+    f.preview = level;
+  };
+  if (state.ok !== undefined) return paint(state.ok);
+  if (!f.preview && area.board) {
+    background(el, area.board.picture.src, f.x - area.x + 7, f.y - area.y + 7, area.w, area.h);
+  }
+  state.decoded.then(paint);
+}
+
+// For zoom beyond the sheets, show a small preview until the individual
+// thumbnail has decoded. Sheet levels are one-based, zero means pending.
+const sheetLevel = z => 1 + packs.formats.findIndex(([, width]) => 286 * z * devicePixelRatio <= width);
+const previewAt = z => sheetLevel(z) || 1;
+
+// A click has a known destination. Fetch the destination thumbnails now,
+// leaving transient zoom levels and the rest of the edition untouched.
+function warmDestination({x, y, z}) {
+  if (!listPanel.hidden || (!small() && z < FAR)) return;
+  const l = -x / z, r = (innerWidth - x) / z, t = -y / z, b = (innerHeight - y) / z;
+  const level = previewAt(z), seen = new Set();
+  for (const a of areas) {
+    if (a.x + a.w < l || a.x > r || a.y + a.h < t || a.y > b) continue;
+    preparePacks(a);
+    for (const f of a.figures) {
+      if (f.x + CARD < l || f.x > r || f.y + f.H < t || f.y > b || f.el) continue;
+      const { pack } = f.block;
+      if (seen.has(pack)) continue;
+      seen.add(pack);
+      sheet(pack, level);
+      loadLabels(a, f);
+    }
+  }
+}
+
+const prototypeCard = make('button', 'card', '<span class="preview"></span><b></b><i></i>');
+function mountCard(f, level) {
   if (f.el) return;
-  const atlas = atlases[f.slug], [x, y, w, h] = f.tile, sx = (CARD - 14) / w, sy = f.imgH / h;
-  const b = f.el = make('button', 'card', '<span class="preview"></span><b></b><i></i>');
+  const b = f.el = prototypeCard.cloneNode(true);
   b.dataset.key = f.key;
-  b.lastChild.textContent = f.author + ' · ' + f.where;
-  // On a phone and at reading zoom, an entire year's atlas costs more than
-  // the visible thumbnails. Keep a tiny preview underneath until they decode.
-  const preview = small() || view.z > .49 ? previews[24][f.slug] : atlas;
-  b.firstChild.style.cssText = `height:${f.imgH}px;background-image:url("${preview.path}?v=${preview.v}");` +
-    `background-position:${-x * sx}px ${-y * sy}px;background-size:${atlas.width * sx}px ${atlas.height * sy}px`;
-  f.previewWidth = preview === atlas ? 96 : 24;
-  b.style.cssText = `width:${CARD}px;left:${f.x}px;top:${f.y}px;--tilt:${((f.index * 37 % 17) / 8 - 1) * .7}deg`;
+  f.preview = 0;
+  b.firstChild.style.height = f.imgH + 'px';
+  setPreview(f, level);
+  b.style.cssText = 'width:' + CARD + 'px;left:' + f.x + 'px;top:' + f.y + 'px;--tilt:' +
+    ((f.index * 37 % 17) / 8 - 1) * .7 + 'deg';
   b.onclick = () => { if (!moved) show(f); };
-  f.level = 0;
   f.cardVersion = -1;
   updateCard(f);
   world.append(b);
@@ -624,25 +792,45 @@ function mountCard(f) {
 }
 
 function sharpen() {
-  const { x, y, z } = view, pixels = (CARD - 14) * z * devicePixelRatio;
-  if (pixels <= 24 || !listPanel.hidden) return;
-  const level = pixels <= 200 ? 1 : 2;
+  if (inMotion || !listPanel.hidden) return;
+  const { x, y, z } = view;
+  const level = sheetLevel(z) || packs.formats.length + 1;
   for (const f of mounted) {
-    if (pixels <= f.previewWidth || f.level >= level || x + (f.x + CARD) * z < 0 || x + f.x * z > innerWidth ||
+    if (f.level >= level || x + (f.x + CARD) * z < 0 || x + f.x * z > innerWidth ||
         y + (f.y + f.H) * z < 0 || y + f.y * z > innerHeight) continue;
-    const img = new Image(), card = f.el;
-    f.level = level;
-    img.alt = '';
-    img.decoding = 'async';
-    img.onload = () => { if (f.el === card && f.level === level) card.firstChild.replaceChildren(img); };
-    img.onerror = () => { if (f.el === card && f.level === level) f.level = 0; };
-    img.src = thumb(f, level === 1 ? 's' : 't');
+    if (level <= packs.formats.length) setPreview(f, level);
+    else individual(f, f.level = level);
   }
 }
 
-let scheduled = 0, generation = 0;
+let scheduled = 0, generation = 0, inMotion = false, flying = false, zooming = false, settleTimer = 0, lastPan;
+function stopMotion() {
+  clearTimeout(settleTimer);
+  inMotion = flying = zooming = false;
+  map.classList.remove('moving', 'zooming', 'from-overview');
+}
+function moving() {
+  if (inMotion) return;
+  inMotion = true;
+  map.classList.add('moving');
+}
 function requestDraw() {
   if (!scheduled) scheduled = requestAnimationFrame(draw);
+}
+function gesture(zoom = false) {
+  if (zoom !== zooming) {
+    map.classList.toggle('from-overview', zoom && world.classList.contains('overview'));
+    map.classList.toggle('zooming', zoom);
+    zooming = zoom;
+  }
+  flying = false;
+  moving();
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => {
+    stopMotion();
+    requestDraw();
+  }, 80);
+  requestDraw();
 }
 
 function draw() {
@@ -650,13 +838,29 @@ function draw() {
   scheduled = 0;
   if (!listPanel.hidden) return;
   const { x, y, z } = view, X = n => x + n * z, Y = n => y + n * z;
-  const compact = small(), far = z < FAR, boards = far && !compact, margin = 105;
+  const compact = small(), far = z < FAR;
+  const preferBoards = inMotion && !flying && world.classList.contains('overview');
+  const boards = !compact && (far || (preferBoards && z < .44));
+  const margin = boards ? 105 : compact ? 152 : 164;
+  // Retain the overscan margin. Between boundaries the compositor only
+  // needs the common translation of the scene and its fixed-size labels.
+  if (inMotion && lastPan && lastPan.z === z && lastPan.boards === boards &&
+      Math.abs(x - lastPan.x) < margin - 30 && Math.abs(y - lastPan.y) < margin - 30) {
+    panBuffer(x - lastPan.x, y - lastPan.y);
+    return;
+  }
+  const translating = inMotion && lastPan?.z === z;
+  lastPan = {x, y, z, boards};
+  panBuffer(0, 0);
+  world.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')';
+  const previewLevel = previewAt(z);
   const left = (-margin - x) / z, right = (innerWidth + margin - x) / z;
   const top = (-margin - y) / z, bottom = (innerHeight + margin - y) / z;
   const zoomText = Math.round(z * 100) + '%';
   if ($('#zoom-reset').textContent !== zoomText) $('#zoom-reset').textContent = zoomText;
-  world.style.transform = `translate(${x}px,${y}px) scale(${z})`;
+
   world.classList.toggle('overview', boards);
+  world.classList.toggle('dense', !boards && z < .48);
 
   // Position top year axis pills & left venue axis headers in overview mode.
   const showAxes = boards && z < 0.14;
@@ -684,7 +888,15 @@ function draw() {
     const on = a.x + a.w > left && a.x < right && a.y + a.h > top && a.y < bottom;
     a.badge.hidden = !on || !boards;
     a.title.hidden = !on || boards;
-    if (!on) continue;
+    if (!on) {
+      // A large board may decode to tens of MB. Keep the small fit image
+      // for a quick return, without retaining every zoomed year.
+      if (!inMotion && a.cover && a.board?.pixels > a.cover.pixels) {
+        a.nextBoard = null;
+        showBoard(a, a.cover.picture, a.cover.pixels);
+      }
+      continue;
+    }
     if (boards) {
       const bw = Math.max(88, a.w * z);
       a.badge.classList.toggle('narrow', bw < (matches ? 163 : 132));
@@ -694,6 +906,7 @@ function draw() {
       overview(a, z);
       continue;
     }
+    preparePacks(a);
     a.title.style.transform = `translate(${X(a.x + PAD) + 3}px,${Y(a.y + PAD + YEAR_HEAD / 2) - 22}px)`;
     for (const s of a.sessions) {
       if (s.x + s.w < left || s.x > right || s.y + s.h < top || s.y > bottom) continue;
@@ -711,18 +924,25 @@ function draw() {
       for (const f of s.figures) {
         if (f.x + CARD < left || f.x > right || f.y + f.H < top || f.y > bottom) continue;
         f.generation = generation;
-        mountCard(f);
+        loadLabels(a, f);
+        mountCard(f, previewLevel);
       }
     }
   }
-  for (const f of mounted) if (f.generation !== generation) removeCard(f);
+  // Let a quick reversal reuse the margin we just crossed. Drop it at
+  // rest, on zoom, or when a paper is another viewport margin away.
+  for (const f of mounted) if (f.generation !== generation) {
+    if (translating && !boards && X(f.x + CARD) > -2 * margin && X(f.x) < innerWidth + 2 * margin &&
+        Y(f.y + f.H) > -2 * margin && Y(f.y) < innerHeight + 2 * margin) continue;
+    removeCard(f);
+  }
   for (const s of visibleLabels) if (s.generation !== generation) {
     s.label.remove();
     s.label = null;
     visibleLabels.delete(s);
   }
   clearTimeout(draw.timer);
-  if (mounted.size) draw.timer = setTimeout(sharpen, 90);
+  if (!inMotion && mounted.size) draw.timer = setTimeout(sharpen, 24);
 }
 
 const free = (axis = false) => small()
@@ -760,13 +980,18 @@ function zoomAt(factor, x = innerWidth / 2, y = innerHeight / 2) {
 /** Animate zoom geometrically around a moving centre, so the target never swings off screen. */
 function fly(to, ms = 520) {
   cancelAnimationFrame(frame);
+  stopMotion();
   if (!ms || matchMedia('(prefers-reduced-motion: reduce)').matches) { view = to; return draw(); }
+  moving();
+  flying = true;
+  warmDestination(to);
   const from = view, start = performance.now(), cx = innerWidth / 2, cy = innerHeight / 2, ratio = Math.log(to.z / from.z);
   const centre = v => [(cx - v.x) / v.z, (cy - v.y) / v.z], [ax, ay] = centre(from), [bx, by] = centre(to);
   const step = now => {
     const t = Math.min(1, Math.max(0, now - start) / ms), e = 1 - (1 - t) ** 4, z = from.z * Math.exp(ratio * e);
     const q = Math.abs(ratio) < .001 ? e : (1 / z - 1 / from.z) / (1 / to.z - 1 / from.z);
     view = t < 1 ? { z, x: cx - (ax + (bx - ax) * q) * z, y: cy - (ay + (by - ay) * q) * z } : to;
+    if (t === 1) stopMotion();
     draw();
     if (t < 1) frame = requestAnimationFrame(step);
   };
@@ -919,6 +1144,7 @@ function makeRow(i) {
     el = make('button', 'row', `<img decoding="async" width="286" height="${f.imgH}" src="${thumb(f, 't')}" alt=""><span><b>${highlight(f.title)}</b><i></i><p></p></span>`);
     el.dataset.key = f.key;
     const fill = () => {
+      el.querySelector('b').innerHTML = highlight(f.title);
       el.querySelector('i').innerHTML = highlight(f.authors.join(', '));
       el.querySelector('p').innerHTML = highlight(f.caption);
     };
@@ -1014,6 +1240,7 @@ function setList(on) {
   $('#view').setAttribute('aria-pressed', on);
   if (on) list();
   else {
+    scrollX0 = scrollY0 = null;
     for (const f of mounted) updateCard(f);
     draw();
   }
@@ -1208,15 +1435,21 @@ map.addEventListener('wheel', e => {
   if (e.ctrlKey || e.metaKey) view = zoomAt(Math.exp(-dy * .01), e.clientX, e.clientY);
   else if (e.shiftKey && !dx) view = { ...view, x: view.x - dy };
   else view = { ...view, x: view.x - dx, y: view.y - dy };
-  requestDraw();
+  gesture(e.ctrlKey || e.metaKey);
 }, { passive: false });
 map.addEventListener('pointerdown', e => {
   if (e.button) return;
   cancelAnimationFrame(frame);
+  if (inMotion) gesture();
   closeMenu();
   pointers.set(e.pointerId, e);
   if (pointers.size === 1) moved = false;
   pinch = null;
+  if (pointers.size === 2) {
+    const [a, b] = pointers.values();
+    pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+              x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
+  }
 });
 addEventListener('pointermove', e => {
   const last = pointers.get(e.pointerId);
@@ -1224,8 +1457,8 @@ addEventListener('pointermove', e => {
   if (pointers.size === 1) {
     const dx = e.clientX - last.clientX, dy = e.clientY - last.clientY;
     if (!moved && Math.hypot(dx, dy) < 5) return;
+    if (!moved) map.classList.add('dragging');
     moved = true;
-    map.classList.add('dragging');
     view = { ...view, x: view.x + dx, y: view.y + dy };
     pointers.set(e.pointerId, e);
   } else {
@@ -1239,7 +1472,7 @@ addEventListener('pointermove', e => {
     }
     pinch = { d, x, y };
   }
-  requestDraw();
+  gesture(pointers.size > 1);
 });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => {
   if (!pointers.delete(e.pointerId)) return;
@@ -1249,7 +1482,11 @@ for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => {
   setTimeout(() => { moved = false; }); // after the click that follows a drag
 });
 map.addEventListener('dragstart', e => e.preventDefault());
-map.addEventListener('scroll', () => map.scrollTo(0, 0)); // focus can scroll even an overflow:hidden box
+map.addEventListener('scroll', () => {
+  // Keyboard focus can scroll a button into view outside of the gesture path.
+  if (!map.hidden && (Math.abs(map.scrollLeft - scrollX0) > 1 || Math.abs(map.scrollTop - scrollY0) > 1))
+    map.scrollTo(scrollX0, scrollY0);
+});
 map.addEventListener('focusin', e => {
   const f = e.target.matches('.card:focus-visible') && bySuffix.get(e.target.dataset.key);
   if (f) reveal(f);
