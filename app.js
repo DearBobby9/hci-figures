@@ -2,21 +2,43 @@
 const $ = s => document.querySelector(s);
 const { papers: PAPERS, contact: CONTACT, repository: REPO, atlases, previews, editions, version } = window.GALLERY_MAP;
 const CARD = 300, GAP = 16, CLUSTER = 3 * CARD + 2 * GAP;
-const YEAR_HEAD = 130, SESSION_HEAD = 64, SESSION_GAP = 90, PAD = 70, YEAR_GAP = 160;
+const YEAR_HEAD = 150, SESSION_HEAD = 64, SESSION_GAP = 80, PAD = 70;
+const YEAR_GAP = 1600, LANE_GAP = 2500, MOBILE_GAP = 160;
 const FAR = .24;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+// Venue palette with graceful fallback as new conferences (IMWUT, CSCW, DIS, ...) are added.
+const PALETTE = {
+  CHI:   { color: '#2f65d4', fill: 'rgba(47,101,212,.075)', stroke: 'rgba(47,101,212,.22)', ring: 'rgba(47,101,212,.38)' },
+  UIST:  { color: '#c97126', fill: 'rgba(201,113,38,.08)',  stroke: 'rgba(201,113,38,.24)', ring: 'rgba(201,113,38,.38)' },
+  IMWUT: { color: '#248566', fill: 'rgba(36,133,102,.08)',  stroke: 'rgba(36,133,102,.24)', ring: 'rgba(36,133,102,.38)' },
+  CSCW:  { color: '#7c4dcc', fill: 'rgba(124,77,204,.08)',  stroke: 'rgba(124,77,204,.24)', ring: 'rgba(124,77,204,.38)' },
+  DIS:   { color: '#c2416d', fill: 'rgba(194,65,109,.08)',  stroke: 'rgba(194,65,109,.24)', ring: 'rgba(194,65,109,.38)' },
+};
+const FALLBACK_COLORS = ['#0d9488', '#6366f1', '#b45309', '#be185d', '#4f46e5'];
+const themeFor = name => PALETTE[name] || (() => {
+  let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const color = FALLBACK_COLORS[h % FALLBACK_COLORS.length];
+  return { color, fill: 'rgba(100,116,139,.08)', stroke: 'rgba(100,116,139,.24)', ring: 'rgba(37,89,214,.35)' };
+})();
+
 const F = [], byId = new Map(), bySuffix = new Map(), groups = [];
 const map = $('#map'), world = $('#world'), labels = $('#labels'), listPanel = $('#list'), query = $('#q');
 const params = new URLSearchParams(location.search);
-const venueButtons = [...document.querySelectorAll('[data-venue]')];
-const initialVenue = (params.get('venue') || '').toUpperCase();
-let venue = venueButtons.some(b => b.dataset.venue === initialVenue) ? initialVenue : '';
-let view = { x: 0, y: 0, z: 1 }, areas = [], bounds, order = F;
+let venueButtons = [];
+let venue = '';
+let view = { x: 0, y: 0, z: 1 }, areas = [], yearAxes = [], venueAxes = [], laneBoxes = new Map(), bounds, order = F;
 let hits = null, matches = null, current = -1, active = null, frame = 0, moved = false;
 let highlightPattern, queryVersion = 0;
 const small = () => innerWidth <= 900;
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const terms = () => query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 const make = (tag, cls, html = '') => Object.assign(document.createElement(tag), { className: cls, innerHTML: html });
+const svgEl = (tag, attrs) => {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+};
 
 function highlight(text) {
   if (!highlightPattern) return esc(text);
@@ -26,18 +48,42 @@ function highlight(text) {
 // Map geometry and visible labels fit in a small index. Article text is loaded
 // on intent with a classic script, so a locally opened file works offline too.
 for (const [slug, [names, rows]] of Object.entries(editions)) {
-  const venue = slug.slice(0, -4).toUpperCase(), year = Number(slug.slice(-4)), where = `${venue} ${year}`;
+  const vName = slug.slice(0, -4).toUpperCase(), year = Number(slug.slice(-4)), where = `${vName} ${year}`;
   const sessions = names.map(name => ({ name, figures: [] }));
   for (const [key, i, v, imgH, x, y, h, title, author] of rows) {
     const id = slug + '-' + key;
     const f = { id, key, v, imgH, H: imgH + 77, tile: [x, y, 96, h], title, author, where,
-                session: names[i], venue, year, slug, index: F.length };
+                session: names[i], venue: vName, year, slug, index: F.length };
     sessions[i].figures.push(f);
     F.push(f);
     byId.set(id, f);
     bySuffix.set(key, f);
   }
-  groups.push({ name: where, slug, venue, year, sessions, figures: sessions.flatMap(s => s.figures) });
+  groups.push({ name: where, slug, venue: vName, year, sessions, figures: sessions.flatMap(s => s.figures) });
+}
+
+// Order venues by total figure count descending (e.g. CHI -> IMWUT -> UIST) and sync top bar buttons.
+const venueTotals = new Map();
+for (const g of groups) venueTotals.set(g.venue, (venueTotals.get(g.venue) || 0) + g.figures.length);
+const venueOrder = [...venueTotals.keys()].sort((a, b) => venueTotals.get(b) - venueTotals.get(a) || a.localeCompare(b));
+const venueSet = new Set(venueOrder.map(v => v.toLowerCase()));
+{
+  const bar = $('#venues');
+  const existing = new Map([...bar.querySelectorAll('[data-venue]')].map(b => [b.dataset.venue, b]));
+  for (const vName of venueOrder) {
+    let b = existing.get(vName);
+    if (!b) {
+      b = make('button', '', `<i class="vdot" aria-hidden="true"></i>${esc(vName)}`);
+      b.dataset.venue = vName;
+      b.setAttribute('aria-pressed', 'false');
+      bar.append(b);
+    }
+    const dot = b.querySelector('.vdot');
+    if (dot) dot.style.setProperty('--vcolor', themeFor(vName).color);
+  }
+  venueButtons = [...bar.querySelectorAll('[data-venue]')];
+  const initialVenue = (params.get('venue') || '').toUpperCase();
+  venue = venueButtons.some(b => b.dataset.venue === initialVenue) ? initialVenue : '';
 }
 
 let ready = false, loading = false, pending = null;
@@ -105,24 +151,55 @@ function removeCard(f) {
   mounted.delete(f);
 }
 
-// A layout is recomputed only on a venue change or a mobile breakpoint.
+function layoutSessions(a, x, y, width, inner) {
+  if (a.inner === inner && a.x === x && a.y === y && a.w === width) return;
+  Object.assign(a, { x, y, w: width, inner });
+  const colY = Array(inner).fill(y + PAD + YEAR_HEAD);
+  for (const s of a.sessions) {
+    const c = shortest(colY);
+    s.x = x + PAD + c * (CLUSTER + SESSION_GAP);
+    s.y = colY[c];
+    s.w = CLUSTER;
+    const cardY = Array(3).fill(s.y + SESSION_HEAD);
+    for (const f of s.figures) {
+      const k = shortest(cardY);
+      f.x = s.x + k * (CARD + GAP);
+      f.y = cardY[k];
+      cardY[k] += f.H + GAP;
+    }
+    const bottom = Math.max(...cardY) - GAP;
+    s.h = bottom - s.y;
+    colY[c] = bottom + SESSION_GAP;
+  }
+  a.h = Math.max(...colY) - SESSION_GAP + PAD - y;
+}
+
+function activeAreas() {
+  return venue ? areas.filter(a => a.venue === venue) : areas;
+}
+
+function syncFocusStyles() {
+  for (const a of areas) {
+    const dim = !small() && !!venue && a.venue !== venue;
+    a.zone?.classList.toggle('dim', dim);
+    a.badge?.classList.toggle('dim', dim);
+    a.title?.classList.toggle('dim', dim);
+  }
+  for (const va of venueAxes) {
+    const dim = !!venue && va.venue !== venue;
+    va.el.classList.toggle('dim', dim);
+    va.river?.classList.toggle('dim', dim);
+  }
+  for (const f of mounted) updateCard(f);
+}
+
+// Desktop keeps every conference in a stable Centered Timeline River coordinate system so
+// switching conferences moves only the camera. Mobile falls back to a filtered single column.
 function place() {
-  const selected = groups.filter(g => !venue || g.venue === venue);
-  const columns = new Map(), compact = small();
+  const compact = small();
+  const selected = compact ? groups.filter(g => !venue || g.venue === venue) : groups;
   if (compact) for (const a of groups) {
-    // Mobile uses a single long column. Never allocate a full-height bitmap.
     if (a.board) { a.zone.replaceChildren(); a.board = null; }
-  }
-  for (const g of selected) {
-    const key = compact ? 0 : g.year;
-    const inner = compact ? 1 : Math.max(4, Math.round(Math.sqrt(g.sessions.length / 3.5)));
-    columns.set(key, { inner: Math.max(inner, columns.get(key)?.inner || 0), y: 0 });
-  }
-  let left = 0;
-  for (const col of columns.values()) {
-    col.x = left;
-    col.width = PAD * 2 + col.inner * CLUSTER + (col.inner - 1) * SESSION_GAP;
-    left += col.width + YEAR_GAP;
   }
   for (const f of mounted) removeCard(f);
   for (const s of visibleLabels) s.label = null;
@@ -130,50 +207,161 @@ function place() {
   labels.replaceChildren();
   world.replaceChildren();
   areas = [];
-  for (const a of selected) {
-    const col = columns.get(compact ? 0 : a.year);
-    const { x, y, width, inner } = col;
-    if (a.inner !== inner || a.x !== x || a.y !== y) {
-      Object.assign(a, { x, y, w: width, inner });
-      const colY = Array(inner).fill(y + PAD + YEAR_HEAD);
-      for (const s of a.sessions) {
-        const c = shortest(colY);
-        s.x = x + PAD + c * (CLUSTER + SESSION_GAP);
-        s.y = colY[c];
-        s.w = CLUSTER;
-        const cardY = Array(3).fill(s.y + SESSION_HEAD);
-        for (const f of s.figures) {
-          const k = shortest(cardY);
-          f.x = s.x + k * (CARD + GAP);
-          f.y = cardY[k];
-          cardY[k] += f.H + GAP;
-        }
-        const bottom = Math.max(...cardY) - GAP;
-        s.h = bottom - s.y;
-        colY[c] = bottom + SESSION_GAP;
+  yearAxes = [];
+  venueAxes = [];
+  laneBoxes = new Map();
+
+  if (compact) {
+    const width = PAD * 2 + CLUSTER;
+    let y = 0;
+    for (const a of selected) {
+      layoutSessions(a, 0, y, width, 1);
+      y += a.h + MOBILE_GAP;
+      mountArea(a, true);
+    }
+    bounds = { x: 0, y: -40, w: width, h: Math.max(1, y - MOBILE_GAP + 80) };
+  } else {
+    const years = [...new Set(selected.map(g => g.year))].sort((a, b) => a - b);
+    const maxSessions = Math.max(...selected.map(g => g.sessions.length));
+    const colInner = Math.max(4, Math.min(9, Math.round(Math.sqrt(maxSessions / 2.4))));
+    const colW = PAD * 2 + colInner * CLUSTER + (colInner - 1) * SESSION_GAP;
+    const colX = new Map(years.map((yr, i) => [yr, i * (colW + YEAR_GAP)]));
+    const totalW = years.length * colW + (years.length - 1) * YEAR_GAP;
+
+    // First compute each board's natural height at the shared column width.
+    const byKey = new Map();
+    for (const a of selected) {
+      layoutSessions(a, colX.get(a.year), 0, colW, colInner);
+      byKey.set(`${a.venue}-${a.year}`, a);
+    }
+
+    const svg = svgEl('svg', { id: 'river-svg', width: totalW, height: 1000 });
+    world.append(svg);
+
+    let laneTop = 0;
+    const laneMeta = [];
+    for (const vName of venueOrder) {
+      const rowBoards = years.map(yr => byKey.get(`${vName}-${yr}`)).filter(Boolean);
+      if (!rowBoards.length) continue;
+      const laneH = Math.max(...rowBoards.map(a => a.h));
+      const midY = laneTop + laneH / 2;
+      const theme = themeFor(vName);
+      const riverGroup = svgEl('g', { class: 'river-lane' });
+
+      // Venue horizontal center axis
+      const firstX = rowBoards[0].x, lastRight = rowBoards.at(-1).x + rowBoards.at(-1).w;
+      riverGroup.append(svgEl('line', {
+        x1: firstX - 420, y1: midY, x2: lastRight + 420, y2: midY,
+        stroke: theme.stroke, 'stroke-width': 36
+      }));
+
+      // Position each year's board vertically centered on the venue's axis.
+      for (const a of rowBoards) {
+        layoutSessions(a, a.x, Math.round(midY - a.h / 2), colW, colInner);
       }
-      a.h = Math.max(...colY) - SESSION_GAP + PAD - y;
+
+      // Continuous translucent Bezier river ribbon connecting consecutive years.
+      if (rowBoards.length > 1) {
+        let d = `M ${rowBoards[0].x} ${rowBoards[0].y}`;
+        for (let i = 0; i < rowBoards.length; i++) {
+          const cur = rowBoards[i];
+          d += ` L ${cur.x + cur.w} ${cur.y}`;
+          if (i + 1 < rowBoards.length) {
+            const nxt = rowBoards[i + 1], mx = (cur.x + cur.w + nxt.x) / 2;
+            d += ` C ${mx} ${cur.y}, ${mx} ${nxt.y}, ${nxt.x} ${nxt.y}`;
+          }
+        }
+        for (let i = rowBoards.length - 1; i >= 0; i--) {
+          const cur = rowBoards[i];
+          d += ` L ${cur.x} ${cur.y + cur.h}`;
+          if (i > 0) {
+            const prv = rowBoards[i - 1], mx = (prv.x + prv.w + cur.x) / 2;
+            d += ` C ${mx} ${cur.y + cur.h}, ${mx} ${prv.y + prv.h}, ${prv.x + prv.w} ${prv.y + prv.h}`;
+          }
+        }
+        d += ' Z';
+        riverGroup.append(svgEl('path', {
+          d, fill: theme.fill, stroke: theme.stroke, 'stroke-width': 26
+        }));
+      }
+
+      svg.append(riverGroup);
+      const box = { x: firstX, y: laneTop, w: lastRight - firstX, h: laneH };
+      laneBoxes.set(vName, box);
+      laneMeta.push({ venue: vName, midY, firstX, riverGroup, boards: rowBoards, box, theme });
+      laneTop += laneH + LANE_GAP;
     }
-    col.y = y + a.h + (compact ? YEAR_GAP : 680);
-    const text = esc(a.name) + '<span></span>';
-    a.pill = label('pill', text, () => fly(fitArea(a), 650));
-    a.title = label('year', text, () => fly(fitArea(a), 650));
-    if (!a.zone) {
-      a.zone = make('div', 'zone');
-      a.zone.onclick = e => {
-        if (moved) return;
-        const x = (e.clientX - view.x) / view.z, y = (e.clientY - view.y) / view.z;
-        const f = a.figures.find(f => f.x <= x && x < f.x + CARD && f.y <= y && y < f.y + f.H);
-        if (f) show(f);
-      };
+
+    const totalH = Math.max(1, laneTop - LANE_GAP);
+    svg.setAttribute('height', totalH);
+
+    // Subtle vertical year alignment guides behind all rivers.
+    const guideGroup = svgEl('g', {});
+    for (const yr of years) {
+      const cx = colX.get(yr) + colW / 2;
+      guideGroup.append(svgEl('line', {
+        x1: cx, y1: -540, x2: cx, y2: totalH + 360,
+        stroke: 'rgba(100,116,139,.18)', 'stroke-width': 24, 'stroke-dasharray': '140 160'
+      }));
+      const colBox = { x: colX.get(yr), y: 0, w: colW, h: totalH };
+      const el = label('year-axis', esc(String(yr)), () => {
+        if (venue) setVenue('', false);
+        fly(fitBox(colBox, .4, { axis: true }), 650);
+      });
+      el.title = `Focus ${yr} across conferences`;
+      yearAxes.push({ year: yr, cx, topY: 0, el, box: colBox });
     }
-    a.zone.style.cssText = `left:${x}px;top:${y}px;width:${width}px;height:${a.h}px`;
-    world.append(a.zone);
-    areas.push(a);
+    svg.prepend(guideGroup);
+
+    // Left-edge venue headers (clicking focuses that venue's river without relayout).
+    for (const lane of laneMeta) {
+      const el = label(
+        'venue-axis',
+        `<strong><i class="vdot" style="--vcolor:${lane.theme.color}"></i>${esc(lane.venue)}</strong><span></span>`,
+        () => setVenue(venue === lane.venue ? '' : lane.venue)
+      );
+      el.title = `Focus ${lane.venue} river`;
+      venueAxes.push({ venue: lane.venue, x: lane.firstX, midY: lane.midY, el, river: lane.riverGroup, boards: lane.boards });
+    }
+
+    for (const lane of laneMeta) {
+      for (const a of lane.boards) mountArea(a, false);
+    }
+
+    bounds = { x: 0, y: 0, w: totalW, h: totalH };
   }
-  order = areas.flatMap(a => a.figures);
-  const right = Math.max(...areas.map(a => a.x + a.w)), bottom = Math.max(...areas.map(a => a.y + a.h));
-  bounds = { x: 0, y: -60, w: right, h: bottom + 60 };
+
+  order = activeAreas().flatMap(a => a.figures);
+  syncFocusStyles();
+}
+
+function mountArea(a, compact) {
+  const theme = themeFor(a.venue);
+  const badgeHtml = `<strong><i class="vdot" style="--vcolor:${theme.color}"></i>${esc(a.name)}</strong><span></span>`;
+  a.badge = label('board-badge', badgeHtml, () => focusEdition(a));
+  a.title = label('year', `<i class="vdot" style="--vcolor:${theme.color}"></i>${esc(a.name)}<span></span>`, () => focusEdition(a));
+  if (!a.zone) {
+    a.zone = make('div', 'zone');
+    a.zone.onclick = e => {
+      if (moved) return;
+      if (view.z < FAR && !small()) {
+        focusEdition(a);
+        return;
+      }
+      const x = (e.clientX - view.x) / view.z, y = (e.clientY - view.y) / view.z;
+      const f = a.figures.find(f => f.x <= x && x < f.x + CARD && f.y <= y && y < f.y + f.H);
+      if (f) show(f);
+    };
+  }
+  a.zone.style.cssText = `left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px;--venue-ring:${theme.ring}`;
+  world.append(a.zone);
+  areas.push(a);
+  if (compact) a.badge.hidden = true;
+}
+
+function focusEdition(a) {
+  if (venue && venue !== a.venue && !small()) setVenue('', false);
+  fly(fitArea(a), 650);
 }
 
 function counts() {
@@ -185,10 +373,15 @@ function counts() {
       if (s.label) s.label.classList.toggle('none', !s.count);
     }
     a.count = n;
-    for (const el of [a.pill, a.title]) {
-      el.lastElementChild.textContent = n;
+    for (const el of [a.badge, a.title]) {
+      el.lastElementChild.textContent = matches ? `${n} / ${a.figures.length}` : n.toLocaleString('en-US');
       el.classList.toggle('none', !n);
     }
+  }
+  for (const va of venueAxes) {
+    const n = va.boards.reduce((sum, a) => sum + a.count, 0);
+    va.el.lastElementChild.textContent = n.toLocaleString('en-US');
+    va.el.classList.toggle('none', !n);
   }
 }
 
@@ -215,19 +408,24 @@ function paintBoard(a, img, pixels) {
   canvas.width = Math.ceil(a.w * scale);
   canvas.height = Math.ceil(a.h * scale);
   const ctx = canvas.getContext('2d', { alpha: false });
-  ctx.fillStyle = '#f6f8fa';
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const { width, height } = atlases[a.slug];
   const sx = img.naturalWidth / width, sy = img.naturalHeight / height;
   ctx.scale(canvas.width / a.w, canvas.height / a.h);
   ctx.translate(-a.x, -a.y);
-  ctx.fillStyle = '#fff';
+
+  // Subtle top conference accent rule inside each board
+  ctx.fillStyle = themeFor(a.venue).color;
+  ctx.fillRect(a.x, a.y, a.w, 34);
+
+  // Delicate card surface + editorial text-line texture so the 77px caption area reads cleanly at 3–15% zoom.
+  ctx.fillStyle = '#f5f7fa';
   for (const f of a.figures) ctx.fillRect(f.x, f.y, CARD, f.H);
   for (const f of a.figures) {
     const [x, y, w, h] = f.tile;
     ctx.drawImage(img, x * sx, y * sy, w * sx, h * sy, f.x + 7, f.y + 7, CARD - 14, f.imgH);
   }
-  // Show the real title in the intermediate zoom range.
   if (pixels === 96) {
     ctx.fillStyle = '#40454d';
     ctx.font = '600 13px system-ui';
@@ -235,6 +433,12 @@ function paintBoard(a, img, pixels) {
       const words = f.title.match(/.{1,37}(?:\s|$)|\S+/g) || [];
       for (let i = 0; i < Math.min(2, words.length); i++)
         ctx.fillText(words[i], f.x + 10, f.y + f.imgH + 29 + 17 * i, 278);
+    }
+  } else {
+    ctx.fillStyle = '#e2e7ef';
+    for (const f of a.figures) {
+      ctx.fillRect(f.x + 10, f.y + f.imgH + 22, CARD * 0.72, 13);
+      ctx.fillRect(f.x + 10, f.y + f.imgH + 45, CARD * 0.46, 11);
     }
   }
   a.zone.replaceChildren(canvas);
@@ -260,7 +464,7 @@ function shade(a) {
   }
   const ctx = b.mask.getContext('2d'), sx = b.mask.width / a.w, sy = b.mask.height / a.h;
   ctx.clearRect(0, 0, b.mask.width, b.mask.height);
-  ctx.fillStyle = 'rgba(246,248,251,.91)';
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
   ctx.fillRect(0, 0, b.mask.width, b.mask.height);
   ctx.strokeStyle = '#2559d6';
   for (const f of a.figures) {
@@ -289,7 +493,8 @@ const thumb = (f, size) => `thumbs/${size}/${f.id}.webp?v=${f.v}`;
 function updateCard(f) {
   const hit = matches?.has(f);
   const isCurrent = hits?.[current] === f;
-  const cls = 'card' + (matches ? hit ? ' hit' : ' off' : '') + (isCurrent ? ' current' : '');
+  const dim = !small() && !!venue && f.venue !== venue;
+  const cls = 'card' + (dim ? ' dim' : '') + (matches ? hit ? ' hit' : ' off' : '') + (isCurrent ? ' current' : '');
   if (cls !== f.el.className) f.el.className = cls;
   if (f.cardVersion !== queryVersion) {
     const title = f.el.children[1];
@@ -343,29 +548,44 @@ function draw() {
   scheduled = 0;
   if (!listPanel.hidden) return;
   const { x, y, z } = view, X = n => x + n * z, Y = n => y + n * z;
-  const far = z < FAR, boards = far && !small(), margin = 105;
+  const compact = small(), far = z < FAR, boards = far && !compact, margin = 105;
   const left = (-margin - x) / z, right = (innerWidth + margin - x) / z;
   const top = (-margin - y) / z, bottom = (innerHeight + margin - y) / z;
   const zoomText = Math.round(z * 100) + '%';
   if ($('#zoom-reset').textContent !== zoomText) $('#zoom-reset').textContent = zoomText;
   world.style.transform = `translate(${x}px,${y}px) scale(${z})`;
   world.classList.toggle('overview', boards);
+
+  // Position top year axis pills & left venue axis headers in overview mode.
+  const showAxes = boards && z < 0.14;
+  const activeLaneTop = venue && laneBoxes.has(venue) ? laneBoxes.get(venue).y : 0;
+  for (const ya of yearAxes) {
+    const sx = X(ya.cx), sy = Y(activeLaneTop) - 36;
+    const on = showAxes && sx > -80 && sx < innerWidth + 80 && sy > 96 && sy < innerHeight + 40;
+    ya.el.hidden = !on;
+    if (on) ya.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
+  }
+  for (const va of venueAxes) {
+    const sx = X(va.x) - 18, sy = Y(va.midY);
+    const on = showAxes && sx > 16 && sx < innerWidth + 140 && sy > 56 && sy < innerHeight - 36;
+    va.el.hidden = !on;
+    if (on) va.el.style.transform = `translate(${sx}px,${sy}px) translate(-100%,-50%)`;
+  }
+
   generation++;
   for (const a of areas) {
     const on = a.x + a.w > left && a.x < right && a.y + a.h > top && a.y < bottom;
-    a.pill.hidden = !on || !far;
-    a.title.hidden = !on || far;
+    a.badge.hidden = !on || !boards;
+    a.title.hidden = !on || boards;
     if (!on) continue;
-    if (far) {
-      const scale = Math.min(1, a.w * z / 140, z * 32);
-      a.pill.style.transform = `translate(${X(a.x + a.w / 2)}px,${Y(a.y) - 6}px) translate(-50%,-50%) scale(${scale})`;
-    } else {
-      a.title.style.transform = `translate(${X(a.x + PAD) + 3}px,${Y(a.y + PAD + YEAR_HEAD / 2) - 22}px)`;
-    }
     if (boards) {
+      const bw = Math.max(88, a.w * z);
+      a.badge.style.width = bw + 'px';
+      a.badge.style.transform = `translate(${X(a.x)}px,${Y(a.y) - 6}px) translateY(-100%)`;
       overview(a, z);
       continue;
     }
+    a.title.style.transform = `translate(${X(a.x + PAD) + 3}px,${Y(a.y + PAD + YEAR_HEAD / 2) - 22}px)`;
     for (const s of a.sessions) {
       if (s.x + s.w < left || s.x > right || s.y + s.h < top || s.y > bottom) continue;
       if (!far && s.y + SESSION_HEAD >= top) {
@@ -396,11 +616,16 @@ function draw() {
   if (mounted.size) draw.timer = setTimeout(sharpen, 90);
 }
 
-const free = () => small() ? { t: 122, b: innerHeight - 64, l: 10, r: innerWidth - 10 } : { t: 92, b: innerHeight - 76, l: 24, r: innerWidth - 24 };
+const free = (axis = false) => small()
+  ? { t: 122, b: innerHeight - 64, l: 10, r: innerWidth - 10 }
+  : axis
+    ? { t: 148, b: innerHeight - 80, l: 122, r: innerWidth - 32 }
+    : { t: 92, b: innerHeight - 76, l: 28, r: innerWidth - 28 };
 
 /** Camera that centres a box in the area not covered by controls. */
-function fitBox(box, max) {
-  const a = free(), z = Math.min(Math.max(1, a.r - a.l) / box.w, Math.max(1, a.b - a.t) / box.h, max);
+function fitBox(box, max, opts) {
+  const a = free(opts?.axis);
+  const z = Math.min(Math.max(1, a.r - a.l) / box.w, Math.max(1, a.b - a.t) / box.h, max);
   return { z, x: (a.l + a.r - (2 * box.x + box.w) * z) / 2, y: (a.t + a.b - (2 * box.y + box.h) * z) / 2 };
 }
 function fitArea(area) {
@@ -410,10 +635,15 @@ function fitArea(area) {
   return { z, x: a.l + Math.max(0, (a.r - a.l - area.w * z) / 2) - area.x * z, y: a.t - area.y * z };
 }
 const cardBox = f => ({ x: f.x, y: f.y, w: CARD, h: f.H });
-const home = () => small() ? fitArea(areas[0]) : fitBox(bounds, 1);
+function home() {
+  if (small()) return fitArea(activeAreas()[0] || areas[0]);
+  const target = (venue && laneBoxes.get(venue)) || bounds;
+  return fitBox(target, 1, { axis: true });
+}
 
 function zoomAt(factor, x = innerWidth / 2, y = innerHeight / 2) {
-  const z = Math.max(small() ? .12 : Math.min(.05, home().z), Math.min(3, view.z * factor)), k = z / view.z;
+  const minZ = small() ? .12 : Math.min(.022, fitBox(bounds, 1, { axis: true }).z * .85);
+  const z = Math.max(minZ, Math.min(3, view.z * factor)), k = z / view.z;
   return { z, x: x - (x - view.x) * k, y: y - (y - view.y) * k };
 }
 
@@ -455,7 +685,7 @@ function search() {
     return;
   }
   highlightPattern = t.length ? new RegExp('(' + t.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi') : null;
-  hits = t.length ? order.filter(f => t.every(w => w === 'chi' || w === 'uist'
+  hits = t.length ? order.filter(f => t.every(w => venueSet.has(w)
     ? f.venue.toLowerCase() === w : f.text.includes(w))) : null;
   matches = hits ? new Set(hits) : null;
   $('.search').classList.toggle('active', !!hits);
@@ -502,7 +732,7 @@ function list() {
     entries.push({ kind, item, height, top: listHeight });
     listHeight += height;
   }
-  for (const a of areas) {
+  for (const a of activeAreas()) {
     if (!a.count) continue;
     add('h2', a, 62);
     for (const s of a.sessions) {
@@ -632,7 +862,7 @@ function setList(on) {
 
 let menuYear;
 function menu() {
-  const editions = areas.filter(a => a.count).map(area => ({
+  const editions = activeAreas().filter(a => a.count).map(area => ({
     area, sessions: area.sessions.filter(s => s.count).map(s => ({ s, n: s.count }))
   }));
   const panel = $('#menu');
@@ -730,7 +960,7 @@ $('#close').onclick = () => $('#figure').close();
 $('#about-open').onclick = () => $('#about').showModal();
 $('#about-close').onclick = () => $('#about').close();
 const years = F.map(f => f.year);
-const venues = [...new Set(F.map(f => f.venue))].join(' and ');
+const venues = venueOrder.join(' and ');
 $('#about-count').textContent = `${venues} ${Math.min(...years)}–${Math.max(...years)} · ${F.length.toLocaleString('en-US')} of ${PAPERS.toLocaleString('en-US')} papers have a full-width Figure 1 on the first page.`;
 $('#about-contact').innerHTML = `To have a figure removed, write to <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>. We take it down within 72 hours.`;
 $('#about-repo').href = REPO;
@@ -749,13 +979,19 @@ $('#view').onclick = () => setList($('#list').hidden);
 $('#zoom-in').onclick = () => fly(zoomAt(1.35), 220);
 $('#zoom-out').onclick = () => fly(zoomAt(1 / 1.35), 220);
 $('#zoom-reset').onclick = () => fly(zoomAt(1 / view.z), 260);
-$('#fit').onclick = () => fly(fitBox(bounds, 1));
+$('#fit').onclick = () => {
+  if (venue && !small()) setVenue('', true);
+  else fly(fitBox(bounds, 1, { axis: true }), 540);
+};
 query.oninput = () => {
   pending = null;
   search();
 };
-function setVenue(name) {
-  if (name === venue) return;
+function setVenue(name, animate = true) {
+  if (name === venue && animate) {
+    if (!small()) fly(home(), 540);
+    return;
+  }
   pending = null;
   venue = name;
   if (venue) params.set('venue', venue);
@@ -764,9 +1000,19 @@ function setVenue(name) {
   history.replaceState(null, '', location.pathname + (suffix ? '?' + suffix : ''));
   closeMenu();
   menuYear = null;
-  refresh();
+  for (const b of venueButtons) b.setAttribute('aria-pressed', b.dataset.venue === venue);
+  if (small()) {
+    place();
+    search();
+    fly(home(), 0);
+  } else {
+    order = activeAreas().flatMap(a => a.figures);
+    syncFocusStyles();
+    search();
+    if (animate) fly(home(), 620);
+  }
 }
-for (const button of venueButtons) button.onclick = () => setVenue(button.dataset.venue);
+for (const button of venueButtons) button.onclick = () => setVenue(button.dataset.venue, true);
 $('#q').onkeydown = e => {
   if (e.key === 'Escape') { pending = null; e.target.value = ''; search(); e.target.blur(); }
   if (e.key === 'Enter' && !e.isComposing && listPanel.hidden) nextHit(e.shiftKey ? -1 : 1);
