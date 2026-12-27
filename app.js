@@ -833,6 +833,10 @@ function gesture(zoom = false) {
   requestDraw();
 }
 
+function setHidden(el, hide) {
+  if (el.hidden !== hide) el.hidden = hide;
+}
+
 function draw() {
   if (scheduled) cancelAnimationFrame(scheduled);
   scheduled = 0;
@@ -854,6 +858,10 @@ function draw() {
   panBuffer(0, 0);
   world.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')';
   const previewLevel = previewAt(z);
+  // On a venue overview, reuse the fit-all thumbnails for faint neighboring
+  // rows. Zooming closer or selecting another row restores its full detail.
+  const backdrop = boards && venue && z <= homeView?.z
+    ? Math.min(z, fitBox(bounds, 1, {axis:true}).z) : z;
   const left = (-margin - x) / z, right = (innerWidth + margin - x) / z;
   const top = (-margin - y) / z, bottom = (innerHeight + margin - y) / z;
   const zoomText = Math.round(z * 100) + '%';
@@ -873,21 +881,21 @@ function draw() {
   for (const ya of yearAxes) {
     const sx = X(ya.cx);
     const on = showYears && sx >= 34 && sx <= innerWidth - 34;
-    ya.el.hidden = !on;
+    setHidden(ya.el, !on);
     if (on) ya.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
   }
   for (const va of venueAxes) {
     const sx = X(va.x) - 18, sy = Y(va.midY);
     const on = showAxes && sx > 16 && sx < innerWidth + 140 && sy > 56 && sy < innerHeight - 36;
-    va.el.hidden = !on;
+    setHidden(va.el, !on);
     if (on) va.el.style.transform = `translate(${sx}px,${sy}px) translate(-100%,-50%)`;
   }
 
   generation++;
   for (const a of areas) {
     const on = a.x + a.w > left && a.x < right && a.y + a.h > top && a.y < bottom;
-    a.badge.hidden = !on || !boards;
-    a.title.hidden = !on || boards;
+    setHidden(a.badge, !on || !boards);
+    setHidden(a.title, !on || boards);
     if (!on) {
       // A large board may decode to tens of MB. Keep the small fit image
       // for a quick return, without retaining every zoomed year.
@@ -903,7 +911,7 @@ function draw() {
       a.badge.classList.toggle('short', showYears && bw < (matches ? 142 : 110));
       a.badge.style.width = bw + 'px';
       a.badge.style.transform = `translate(${X(a.x)}px,${Y(a.y) - (tight ? 2 : 6)}px) translateY(-100%)`;
-      overview(a, z);
+      overview(a, a.venue === venue ? z : backdrop);
       continue;
     }
     preparePacks(a);
@@ -930,9 +938,9 @@ function draw() {
     }
   }
   // Let a quick reversal reuse the margin we just crossed. Drop it at
-  // rest, on zoom, or when a paper is another viewport margin away.
+  // rest, in overview, or when a paper is another viewport margin away.
   for (const f of mounted) if (f.generation !== generation) {
-    if (translating && !boards && X(f.x + CARD) > -2 * margin && X(f.x) < innerWidth + 2 * margin &&
+    if ((translating || zooming) && !boards && X(f.x + CARD) > -2 * margin && X(f.x) < innerWidth + 2 * margin &&
         Y(f.y + f.H) > -2 * margin && Y(f.y) < innerHeight + 2 * margin) continue;
     removeCard(f);
   }

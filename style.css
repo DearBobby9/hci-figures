@@ -24,6 +24,9 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; }
 #world { position: absolute; left: var(--pan); top: var(--pan); transform-origin: 0 0; }
 #world.overview { will-change: transform; }
 #map.from-overview #world.overview { will-change: auto; }
+@media (min-width: 901px) {
+  #map.zooming:not(.from-overview) #world:not(.overview) { will-change: transform; }
+}
 #river-svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .river-lane { transition: opacity .28s var(--ease); }
 .river-lane.dim { opacity: .14; }
