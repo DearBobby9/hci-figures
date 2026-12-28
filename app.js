@@ -1,6 +1,8 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const { papers: PAPERS, contact: CONTACT, repository: REPO, editions, version, prefixes, partSize, rights, labelCount } = window.GALLERY_MAP;
+const catalogue = window.GALLERY_MAP;
+const { papers: PAPERS = 0, contact: CONTACT = '', repository: REPO, editions = {}, version, prefixes,
+        partSize, rights, labelCount, articles, programs = {}, boards: boardFiles, packs } = catalogue || {};
 const CARD = 300, GAP = 16, CLUSTER = 3 * CARD + 2 * GAP;
 const YEAR_HEAD = 150, SESSION_HEAD = 64, SESSION_GAP = 80, PAD = 70;
 const YEAR_GAP = 1600, LANE_GAP = 2500, MOBILE_GAP = 160;
@@ -50,13 +52,19 @@ for (const [slug, [names, rows]] of Object.entries(editions)) {
     if (vName !== 'IMWUT') return { name, figures: [] };
     const issue = Number(name.split(' ').at(-1));
     const month = ['March', 'June', 'September', 'December'][issue - 1];
-    return { name: month + ' ' + year + ' · Issue ' + issue, month, issue, figures: [] };
+    const volume = Number(name.match(/\d+/)[0]);
+    return { name: month + ' ' + year + ' · Issue ' + issue, month, issue, volume, figures: [] };
   });
+  let position = 0;
   for (const [key, i, imgH] of rows) {
     const id = slug + '-' + key;
     const f = { id, key, imgH, H: imgH + 77, v: version, title: '', author: '', where,
                 session: names[i], group: sessions[i], venue: vName, year, slug, index: F.length,
                 doi: prefixes[slug] + key };
+    if (vName === 'IMWUT') {
+      const number = articles?.[slug]?.[position++];
+      [f.article, f.printedArticle] = Array.isArray(number) ? number : [number, number];
+    }
     sessions[i].figures.push(f);
     F.push(f);
     byId.set(id, f);
@@ -69,7 +77,7 @@ for (const [slug, [names, rows]] of Object.entries(editions)) {
 
 // Reports are optional metadata. Session filters can span two publication years.
 const reportGroups = new Map();
-for (const [name, ids] of Object.entries(window.GALLERY_MAP.programs)) {
+for (const [name, ids] of Object.entries(programs)) {
   const papers = ids.map(i => F[i]);
   for (const f of papers) { f.session = name; f.report = name; }
   reportGroups.set(name.toLowerCase().replace(/\s+/g,' '), papers);
@@ -101,7 +109,18 @@ reading.forEach((f, i) => { f.part = Math.floor(i / partSize); });
 const inFlight = new Map();
 window.GALLERY_PARTS = Object.create(null);
 let ready = false, loading = false, indexing = false, indexed = false, pending = null, wanted = null;
-const retry = $('#retry');
+const retry = $('#retry'), notice = $('#notice'), progress = $('#progress');
+let waitTimer;
+function waitForFigure(f = null) {
+  clearTimeout(waitTimer);
+  wanted = f;
+  progress.hidden = true;
+  if (!f) return;
+  retry.hidden = true;
+  waitTimer = setTimeout(() => {
+    if (wanted === f && retry.hidden) progress.hidden = false;
+  }, 150);
+}
 function busy() {
   if (loading || indexing || inFlight.size || labelLoads.size) document.body.setAttribute('aria-busy', 'true');
   else document.body.removeAttribute('aria-busy');
@@ -109,7 +128,7 @@ function busy() {
 
 function hydrate(f, row) {
   if (f.authors) return;
-  const [authors, caption, , width, height, licenseId, versionUrl, similar, image, info] = row;
+  const [authors, caption, , width, height, licenseId, versionUrl, similar, image, info, notes] = row;
   f.authors = authors;
   assignLabel(f, f.title, authors[0] + (authors.length > 1 ? ' et al.' : ''), f.v);
   f.caption = caption;
@@ -117,10 +136,15 @@ function hydrate(f, row) {
   f.height = height;
   f.image = image;
   f.version_url = versionUrl;
+  f.notes = notes;
+  f.illustration = 'Figure 1';
   if (info.length === 2) {
-    f.publication = info[1] + ' · p. ' + info[0];
+    [f.page, f.illustration] = info;
+    f.publication = f.illustration + ' · p. ' + f.page;
   } else {
     const [volume, issue, article, presentationYear, page] = info;
+    f.page = page;
+    f.volume = volume;
     f.publication = (presentationYear ? `Vol. ${volume}, Issue ${issue} · ` : '') + `Article ${article} · p. ${page}`;
   }
   [f.license, f.license_url, f.license_source] = rights[licenseId];
@@ -142,8 +166,13 @@ function loadData(action) {
   }
   script.onerror = () => {
     finish();
+    clearTimeout(waitTimer);
+    progress.hidden = true;
     retry.hidden = false;
-    if (terms().length && !hits) $('#count').textContent = 'Unavailable';
+    if (searchPending) {
+      $('#count').textContent = 'Unavailable';
+      if (!listPanel.hidden) list();
+    }
   };
   script.onload = () => {
     const data = window.GALLERY_DETAILS;
@@ -157,12 +186,15 @@ function loadData(action) {
       const f = F[i];
       [f.title, f.v] = data.labels[i];
       hydrate(f, data.rows[i]);
-      f.text = [f.title, f.authors.join(' '), f.caption, f.where, f.session, f.publication, f.doi, f.id].join(' ').toLowerCase();
+      f.text = [f.title, ...f.authors, f.caption, f.where, f.session, f.publication, f.doi, f.id,
+                f.notes?.source_title, f.notes?.catalog_title, ...(f.notes?.source_authors || []),
+                ...(f.notes?.catalog_authors || [])].filter(Boolean).join(' ').toLowerCase();
     }
     ready = indexed = true;
     finish();
     const next = pending;
     pending = null;
+    retry.hidden = true;
     if (terms().length) search();
     else if (!listPanel.hidden) list();
     if (wanted) show(wanted);
@@ -196,7 +228,7 @@ function loadSearch() {
     indexed = true;
     const next = pending;
     pending = null;
-    if (terms().length) search(true);
+    if (searchPending) search(true);
     next?.();
   };
   script.src = 'search.js?v=' + version;
@@ -234,6 +266,7 @@ function loadPart(f, action) {
       F[i].v = v;
     }
     data.rows.forEach((row, j) => hydrate(reading[start + j], row));
+    if (!searchPending && (!wanted || wanted.part === n)) retry.hidden = true;
     finish();
     for (const done of callbacks) done();
   };
@@ -281,6 +314,7 @@ function loadLabels(a, f) {
 const shortest = heights => heights.indexOf(Math.min(...heights));
 function label(cls, text, onclick) {
   const el = make('button', cls, text);
+  el.tabIndex = -1; // The menu exposes the same destinations in a stable order.
   el.onclick = () => { if (!moved) onclick(); };
   labels.append(el);
   return el;
@@ -288,6 +322,7 @@ function label(cls, text, onclick) {
 
 const mounted = new Set(), visibleLabels = new Set();
 function removeCard(f) {
+  if (document.activeElement === f.el) map.focus({ preventScroll: true });
   f.el.remove();
   f.el = null;
   mounted.delete(f);
@@ -542,10 +577,9 @@ function counts() {
 
 // Desktop positions are fixed at build time. Composite a single decoded WebP
 // per edition, with an independent, bounded search overlay.
-const { boards: boardFiles, packs } = window.GALLERY_MAP;
 const brokenBoards = new Set();
 let searchAccent;
-const boardLevels = Object.keys(Object.values(boardFiles)[0][1]).map(Number);
+const boardLevels = boardFiles ? Object.keys(Object.values(boardFiles)[0][1]).map(Number) : [];
 function boardLevel(z, focused = false) {
   const target = 286 * z * devicePixelRatio;
   const fit = Math.min((innerWidth-154)/bounds.w, (innerHeight-228)/bounds.h, 1);
@@ -791,6 +825,7 @@ function warmDestination({x, y, z}) {
 }
 
 const prototypeCard = make('button', 'card', '<span class="preview"></span><b></b><i></i>');
+prototypeCard.tabIndex = -1; // The canvas is one Tab stop. Arrow keys move between papers.
 function mountCard(f, level) {
   if (f.el) return;
   const b = f.el = prototypeCard.cloneNode(true);
@@ -914,6 +949,7 @@ function draw() {
   if ($('#zoom-reset').textContent !== zoomText) $('#zoom-reset').textContent = zoomText;
 
   world.classList.toggle('overview', boards);
+  world.classList.toggle('compact-cards', small() && z < .6);
   // Keep the fine outlines in screen pixels. While zooming, reuse the
   // painted layer until the scale doubles or halves, then settle exactly.
   if (boards && draw.lastScale !== z &&
@@ -1099,31 +1135,55 @@ function exactPaper(term) {
   return f && (doi === f.doi || doi === f.key) ? f : null;
 }
 
-// Backspacing revisits the same substrings. Preserve exact substring semantics,
-// including the special case where a venue name is a whole search term.
+// Journal selectors are available in the layout index. They must be parsed
+// before free-text search so "3" doesn't just match digits inside a DOI.
+const publicationYears = new Set(groups.map(g => g.year));
+const monthNames = ['march', 'june', 'september', 'december'];
 const searches = new Map();
-function filterPapers(words) {
+function journalFilter(words) {
+  const phrase = words.join(' ');
+  if (venue && venue !== 'IMWUT') return null;
+  const explicit = venue === 'IMWUT' || words.includes('imwut');
+  let report, year, issue, month, article, field, volume;
+  let rest = phrase.replace(/\bubicomp (\d{4})\b/, (_, n) => { report = n; return ' '; })
+    .replace(/\bissue\s*#?(\d+)\b/, (_, n) => { issue = +n; return ' '; })
+    .replace(/\b(?:(catalog(?:ue)?|print(?:ed)?|pdf) )?article\s*#?(\d+)\b/, (_, source, n) => {
+      field = source; article = +n; return ' ';
+    })
+    .replace(/\bvol(?:ume)?\.?\s+(\d+)\b,?/, (_, n) => { volume = +n; return ' '; });
+  const date = /\b(march|june|september|december)\b/.test(rest);
+  if (!explicit && !report && issue == null && article == null && volume == null && !date) return null;
+  rest = rest.replace(/\bimwut\b/g, ' ')
+    .replace(/\b(20\d{2})\b/g, (match, n) => {
+      if (year || !publicationYears.has(+n)) return match;
+      year = +n;
+      return ' ';
+    })
+    .replace(/\b(march|mar|june|jun|september|sep|sept|december|dec)\b\.?/, name => {
+      month = monthNames.findIndex(m => m.startsWith(name.slice(0, 3))) + 1;
+      return ' ';
+    });
+  if (!report && !year && issue == null && !month && article == null && volume == null) return null;
+  const more = rest.split(/[\s,]+/).filter(Boolean);
+  return {
+    more,
+    test(f) {
+      if (f.venue !== 'IMWUT' || (year && f.year !== year) ||
+          (issue != null && f.group.issue !== issue) || (month && f.group.issue !== month) ||
+          (volume != null && f.group.volume !== volume) ||
+          (report && !f.report?.startsWith('UbiComp ' + report + ' ·'))) return false;
+      if (article == null) return true;
+      if (field) return (field.startsWith('catalog') ? f.article : f.printedArticle) === article;
+      return f.article === article || f.printedArticle === article;
+    }
+  };
+}
+
+function filterPapers(words, filter = journalFilter(words)) {
   const phrase = words.join(' ');
   const exactGroup = reportGroups.get(phrase);
   if (exactGroup) return order.filter(f => exactGroup.includes(f));
-  const journal = venue === 'IMWUT' || words.includes('imwut');
-  if (journal || words.includes('ubicomp')) {
-    let report, year, issue, month, article;
-    let rest = phrase.replace(/\bubicomp (\d{4})\b/, (_,n) => {report = n; return ' ';});
-    if (journal) {
-      rest = rest.replace(/\bimwut\b/g, ' ').replace(/\b(20\d{2})\b/, (_,n) => {year = +n; return ' ';})
-        .replace(/\bissue ([1-4])\b/, (_,n)=>{issue=+n;return ' ';})
-        .replace(/\barticle (\d+)\b/, (_,n)=>{article=+n;return ' ';});
-      rest = rest.replace(/\b(march|june|september|december)\b/, name=>{month=name;return ' ';});
-    }
-    if (report || year || issue || month || article) {
-      const more = rest.trim().split(/\s+/).filter(Boolean);
-      return order.filter(f => f.venue === 'IMWUT' && (!year || f.year === year) &&
-        (!issue || f.group.issue === issue) && (!month || f.group.month.toLowerCase() === month) &&
-        (!article || (f.publication||f.text).toLowerCase().includes('article ' + article + ' · p. ')) &&
-        (!report || f.report?.startsWith('UbiComp ' + report + ' ·')) && more.every(w=>f.text.includes(w)));
-    }
-  }
+  if (filter) return order.filter(f => filter.test(f) && filter.more.every(w => f.text.includes(w)));
   const key = venue + ':' + phrase;
   if (searches.has(key)) return searches.get(key);
   let base = order;
@@ -1138,7 +1198,15 @@ function filterPapers(words) {
   return found;
 }
 
-let searchFrame = 0;
+let searchFrame = 0, searchPending = false;
+function searchControls() {
+  const on = !!query.value;
+  $('.search').classList.toggle('active', on);
+  $('#clear').hidden = !on;
+  $('#results').hidden = !terms().length;
+  const step = listPanel.hidden && !!hits?.length;
+  $('#previous-hit').hidden = $('#next-hit').hidden = !step;
+}
 function paintSearch() {
   if (searchFrame) cancelAnimationFrame(searchFrame);
   searchFrame = 0;
@@ -1159,18 +1227,24 @@ function search(batch = false) {
   current = -1;
   if (!batch) query.placeholder = small() ? 'Search' : `Search ${order.length.toLocaleString('en-US')} figures`;
   const direct = t.length === 1 && exactPaper(t[0]);
-  if (t.length && !direct && !indexed) {
+  const group = reportGroups.has(t.join(' '));
+  const filter = t.length && !direct && !group ? journalFilter(t) : null;
+  searchPending = !!(t.length && !direct && !group && !indexed && (!filter || filter.more.length));
+  if (searchPending) {
     hits = matches = null;
+    highlightPattern = null;
+    searchControls();
     $('#count').textContent = 'Loading…';
     loadSearch();
     if (!searchFrame) searchFrame = requestAnimationFrame(paintSearch);
     return;
   }
-  highlightPattern = t.length && !reportGroups.has(t.join(' ')) ? new RegExp('(' + t.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi') : null;
+  const highlightWords = filter ? filter.more : t;
+  highlightPattern = highlightWords.length && !group ? new RegExp('(' + highlightWords.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi') : null;
   hits = direct ? (!venue || direct.venue === venue ? [direct] : [])
-    : t.length ? filterPapers(t) : null;
+    : t.length ? filterPapers(t, filter) : null;
   matches = hits ? new Set(hits) : null;
-  $('.search').classList.toggle('active', !!hits);
+  searchControls();
   $('#count').textContent = hits ? `${hits.length} of ${order.length}` : '';
   if (batch && listPanel.hidden && $('#menu').hidden) {
     if (!searchFrame) searchFrame = requestAnimationFrame(paintSearch);
@@ -1202,12 +1276,18 @@ const entries = [], rendered = new Map();
 const stream = $('#stream');
 let listHeight = 0, firstRow = -1, lastRow = -1;
 function list() {
+  const focused = listPanel.contains(document.activeElement) && document.activeElement.dataset.key;
   observer.disconnect();
   stream.replaceChildren();
   rendered.clear();
   firstRow = lastRow = -1;
   entries.length = 0;
   listHeight = 0;
+  if (searchPending) {
+    stream.style.height = '';
+    stream.append(make('p', 'empty', retry.hidden ? 'Searching…' : 'Search unavailable. Please retry.'));
+    return;
+  }
   const compact = small();
   function add(kind, item, height) {
     entries.push({ kind, item, height, top: listHeight });
@@ -1230,7 +1310,10 @@ function list() {
   stream.style.height = entries.length ? listHeight + 'px' : '';
   if (!entries.length) stream.append(make('p', 'empty',
     'No figures match this search. <a href="without-figures.html">See papers without illustrations</a>'));
-  else renderList();
+  else {
+    renderList();
+    if (focused) focusRow(bySuffix.get(focused)) || focusRow(entries[tabRow]?.item);
+  }
 }
 
 function indexAt(y) {
@@ -1249,10 +1332,12 @@ function makeRow(i) {
   if (kind === 'button') {
     el = make('button', 'row', `<img decoding="async" width="286" height="${f.imgH}" src="${thumb(f, 't')}" alt=""><span><b>${highlight(f.title)}</b><i></i><p></p></span>`);
     el.dataset.key = f.key;
+    el.tabIndex = -1;
     const fill = () => {
       el.querySelector('b').innerHTML = highlight(f.title);
       el.querySelector('i').innerHTML = highlight(f.authors.join(', '));
-      el.querySelector('p').innerHTML = highlight(f.caption);
+      const meta = [f.group.month && articleLabel(f), captionLabel(f)].filter(Boolean);
+      el.querySelector('p').innerHTML = (meta.length ? '<strong>' + esc(meta.join(' · ')) + ' · </strong>' : '') + highlight(f.caption);
     };
     if (f.authors) fill();
     else {
@@ -1264,30 +1349,66 @@ function makeRow(i) {
   return el;
 }
 
+// The virtual list has one Tab stop. Scrolling can recycle that row, so
+// choose a visible replacement without taking focus away from the toolbar.
+let tabRow = -1;
+function setTabRow(i) {
+  const row = rendered.get(i);
+  if (!row || entries[i].kind !== 'button') return;
+  if (tabRow === i && row.tabIndex === 0) return;
+  if (rendered.has(tabRow)) rendered.get(tabRow).tabIndex = -1;
+  tabRow = i;
+  row.tabIndex = 0;
+}
+
+function focusRow(f) {
+  const i = f?.listIndex;
+  if (!f || entries[i]?.item !== f) return false;
+  if (!rendered.has(i)) scrollToEntry(i);
+  setTabRow(i);
+  rendered.get(i)?.focus();
+  return true;
+}
+
 function renderList() {
   if (listPanel.hidden || !entries.length) return;
   const offset = listPanel.scrollTop, margin = 440;
   const first = Math.max(0, indexAt(offset - margin) - 1);
   const last = Math.min(entries.length, indexAt(offset + innerHeight + margin) + 1);
-  if (first === firstRow && last === lastRow) return;
-  firstRow = first;
-  lastRow = last;
-  for (const [i, el] of rendered) if (i < first || i >= last) {
-    observer.unobserve(el);
-    rendered.delete(i);
-    el.remove();
-  }
-  let next = null;
-  for (let i = last - 1; i >= first; i--) {
-    let el = rendered.get(i);
-    if (!el) {
-      el = makeRow(i);
-      el.style.top = entries[i].top + 'px';
-      stream.insertBefore(el, next);
-      observer.observe(el);
-      rendered.set(i, el);
+  const focused = document.activeElement;
+  const inside = focused?.matches('#stream .row');
+  const anchor = inside && +focused.dataset.index;
+  const keepFocus = inside && anchor >= first && anchor < last;
+  if (first !== firstRow || last !== lastRow) {
+    firstRow = first;
+    lastRow = last;
+    for (const [i, el] of rendered) if (i < first || i >= last) {
+      observer.unobserve(el);
+      rendered.delete(i);
+      el.remove();
     }
-    next = el;
+    let next = null;
+    for (let i = last - 1; i >= first; i--) {
+      let el = rendered.get(i);
+      if (!el) {
+        el = makeRow(i);
+        el.style.top = entries[i].top + 'px';
+        stream.insertBefore(el, next);
+        observer.observe(el);
+        rendered.set(i, el);
+      }
+      next = el;
+    }
+  }
+  if (!keepFocus) {
+    let i = indexAt(offset);
+    while (i < last && entries[i].kind !== 'button') i++;
+    if (i >= last) {
+      i = last - 1;
+      while (i >= first && entries[i].kind !== 'button') i--;
+    }
+    setTabRow(i);
+    if (inside) rendered.get(tabRow)?.focus({ preventScroll: true });
   }
 }
 
@@ -1315,20 +1436,24 @@ const observer = new ResizeObserver(changes => {
   for (const [i, el] of rendered) el.style.top = entries[i].top + 'px';
   stream.style.height = listHeight + 'px';
   listPanel.scrollTop += entries[anchor].top - oldTop;
-  renderList();
+  // Adding and observing siblings during delivery can start a WebKit
+  // ResizeObserver loop. Keep the anchor now, fill the window next frame.
+  requestAnimationFrame(renderList);
 });
 
 listPanel.addEventListener('scroll', renderList, { passive: true });
+listPanel.addEventListener('focusin', e => {
+  const b = e.target.closest('.row');
+  if (b) setTabRow(+b.dataset.index);
+});
 listPanel.addEventListener('keydown', e => {
   const b = e.target.closest('.row');
-  if (!b || !['ArrowDown', 'ArrowUp', 'Tab'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
-  const step = e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1;
-  let i = +b.dataset.index + step;
+  if (!b || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+  const step = e.key === 'ArrowUp' || e.key === 'End' ? -1 : 1;
+  let i = e.key === 'Home' ? 0 : e.key === 'End' ? entries.length - 1 : +b.dataset.index + step;
   while (entries[i] && entries[i].kind !== 'button') i += step;
-  if (!entries[i]) return;
   e.preventDefault();
-  if (!rendered.has(i)) scrollToEntry(i);
-  rendered.get(i)?.focus();
+  if (entries[i]) focusRow(entries[i].item);
 });
 
 function scrollToEntry(i) {
@@ -1337,10 +1462,11 @@ function scrollToEntry(i) {
 }
 
 function setList(on) {
-  wanted = null;
+  waitForFigure();
   if (searchFrame) paintSearch();
   listPanel.hidden = !on;
   map.hidden = $('#zoom').hidden = on;
+  searchControls();
   closeMenu();
   $('#view span').textContent = on ? 'Canvas' : 'List';
   $('#view').setAttribute('aria-pressed', on);
@@ -1437,9 +1563,11 @@ function menu() {
 function closeMenu() {
   const panel = $('#menu');
   if (panel.hidden) return;
+  const restore = panel.contains(document.activeElement);
   panel.hidden = true;
   panel.replaceChildren();
   $('#sessions').setAttribute('aria-expanded', false);
+  if (restore) $('#sessions').focus({ preventScroll: true });
 }
 
 function go(a, s) {
@@ -1460,44 +1588,105 @@ function go(a, s) {
 
 const byKey = key => bySuffix.get(key) || byId.get(key);
 
+function articleLabel(f) {
+  const label = 'Article ' + f.article;
+  if (f.printedArticle === f.article) return label;
+  return label + ' (catalogue) · ' + (f.printedArticle ? 'PDF article ' + f.printedArticle : 'No number in PDF');
+}
+
+function captionLabel(f) {
+  return { excerpt: 'Caption excerpt', editorial_note: 'Gallery note' }[f.notes?.caption_kind];
+}
+
+function showSource(f) {
+  const box = $('#f-source'), notes = f.notes || {};
+  const lines = [];
+  if (notes.source_title && notes.source_title !== f.title)
+    lines.push(['Title in PDF', notes.source_title]);
+  if (notes.source_authors && !notes.catalog_authors) lines.push(['Authors in PDF', notes.source_authors.join(', ')]);
+  box.replaceChildren(...lines.map(([label, text]) => make('p', '', '<b>' + label + '</b> ' + highlight(text))));
+  if (notes.catalog_title || notes.catalog_authors) {
+    const entry = make('details', '', '<summary>Catalogue entry</summary>');
+    for (const text of [notes.catalog_title, notes.catalog_authors?.join(', ')]) {
+      if (text) entry.append(make('p', '', highlight(text)));
+    }
+    box.append(entry);
+  }
+  box.hidden = !box.childElementCount;
+  const source = $('#f-version');
+  const url = f.version_url || notes.source_url;
+  source.hidden = !url;
+  if (url) {
+    source.href = url;
+    source.textContent = f.version_url ? 'arXiv ' + url.split('/').at(-1) + ' ↗'
+      : notes.source_version === 'archived_author_copy' ? 'Archived author copy ↗' : 'Author copy (version unknown) ↗';
+  } else source.removeAttribute('href');
+}
+
+function showImage(f, retrying = false) {
+  const img = $('#f-img'), again = $('#image-retry');
+  const full = f.image + '?v=' + f.v, preview = thumb(f, 't');
+  $('#full-image').href = $('#image-link').href = full;
+  img.hidden = false;
+  again.hidden = true;
+  img.width = f.width;
+  img.height = f.height;
+  img.alt = f.illustration + ' of ' + f.title;
+  img.style.background = 'center / contain no-repeat url("' + preview + '")';
+  img.onerror = () => {
+    if (active !== f) return;
+    again.hidden = false;
+    img.onerror = () => { img.hidden = true; };
+    img.src = preview;
+  };
+  img.src = full + (retrying ? '&retry=' + Date.now() : '');
+}
+$('#image-retry').onclick = () => showImage(active, true);
+
+const dialog = $('#figure');
+let openedFrom;
 function show(f) {
   if (!f.authors) {
-    wanted = f;
+    waitForFigure(f);
     loadPart(f, () => { if (wanted === f) show(f); });
     return;
   }
-  wanted = null;
+  waitForFigure();
+  retry.hidden = true;
+  if (!dialog.open) openedFrom = f;
   active = f;
-  const img = $('#f-img');
-  img.style.background = `center / contain no-repeat url("${thumb(f, 't')}")`; // visible until the large image arrives
-  img.width = f.width;
-  img.height = f.height;
-  img.src = `${f.image}?v=${f.v}`;
-  img.alt = f.caption;
+  showImage(f);
   $('#f-title').innerHTML = highlight(f.title);
   $('#f-authors').innerHTML = highlight(f.authors.join(', '));
+  showSource(f);
+  const note = captionLabel(f);
+  $('#caption-label').hidden = !note;
+  $('#caption-label').textContent = note ? note + ' · ' : '';
   $('#f-caption').innerHTML = highlight(f.caption);
-  const fields = f.report ? [f.publication, f.report] : [f.session, f.publication];
+  const fields = f.venue === 'IMWUT'
+    ? [f.group.month + ' · Vol. ' + f.volume + ', Issue ' + f.group.issue, articleLabel(f),
+       f.illustration + ' · p. ' + f.page, f.report]
+    : [f.session, f.publication];
   $('#f-where').innerHTML = '<b>' + esc(f.where) + '</b>' + fields.filter(Boolean).map(text => '<span>' + highlight(text) + '</span>').join('');
   $('#f-link').href = 'https://doi.org/' + f.doi;
-  const version = $('#f-version');
-  version.hidden = !f.version_url;
-  if (f.version_url) version.href = f.version_url;
-  else version.removeAttribute('href');
   const source = {paper: 'Paper', repository: 'Repository', arxiv: 'arXiv'}[f.license_source];
   $('#f-rights').innerHTML = f.license
     ? `${source} · <a href="${esc(f.license_url)}" target="_blank" rel="noreferrer">${esc(f.license)}</a>${f.license === 'CC BY' ? ' (version unspecified)' : ''}`
     : 'No verified open license. Ask the rights holder before reuse.';
   const alike = f.similar.map(id => byId.get(id));
+  const fromSimilar = $('#similar').contains(document.activeElement);
   $('#similar').hidden = !alike.length;
   $('#similar > div').replaceChildren(...alike.map(o => {
     const b = make('button', '', `<img src="${thumb(o, 't')}" alt=""><span>${esc(o.title)}</span>`);
     b.onclick = () => show(o);
     return b;
   }));
-  if (!$('#figure').open) $('#figure').showModal();
-  $('#figure').focus();
-  $('#figure').scrollTop = 0;
+  if (!dialog.open) {
+    dialog.querySelector('.nav').after(notice);
+    dialog.showModal();
+    dialog.focus({ preventScroll: true });
+  } else if (fromSimilar) dialog.focus({ preventScroll: true });
+  dialog.scrollTop = 0;
   history.replaceState(null, '', '#' + f.key);
 }
 
@@ -1507,10 +1696,16 @@ function step(d) {
   show(pool[(pool.indexOf(f) + d + pool.length) % pool.length]);
 }
 
-$('#figure').onclose = () => {
-  wanted = null;
+dialog.onclose = () => {
+  waitForFigure();
+  retry.hidden = true;
+  document.body.append(notice);
   history.replaceState(null, '', location.pathname + location.search);
-  if ($('#list').hidden && order.includes(active)) reveal(active);
+  const target = order.includes(active) && (!matches || matches.has(active)) ? active : openedFrom;
+  if (listPanel.hidden) {
+    if (order.includes(target)) reveal(target);
+    (target.el || map).focus({ preventScroll: true });
+  } else if (!focusRow(target) && !focusRow(openedFrom)) $('#view').focus();
 };
 for (const d of document.querySelectorAll('dialog')) d.onclick = e => { if (e.target === d) d.close(); };
 $('#prev').onclick = () => step(-1);
@@ -1534,7 +1729,11 @@ $('#sessions').onclick = () => {
   $('#menu').hidden = false;
   $('#menu').scrollTop = 0;
   $('#sessions').setAttribute('aria-expanded', true);
+  ($('#menu .editions [aria-pressed=true]') || $('#menu')).focus({ preventScroll: true });
 };
+document.addEventListener('focusin', e => {
+  if (!$('#menu').hidden && !e.target.closest('#menu, #sessions')) closeMenu();
+});
 $('#list').onclick = e => { closeMenu(); const b = e.target.closest('.row'); if (b) show(byKey(b.dataset.key)); };
 $('#view').onclick = () => setList($('#list').hidden);
 $('#zoom-in').onclick = () => fly(zoomAt(1.35), 220);
@@ -1542,18 +1741,40 @@ $('#zoom-out').onclick = () => fly(zoomAt(1 / 1.35), 220);
 $('#zoom-reset').onclick = () => fly(zoomAt(1 / view.z), 260);
 $('#fit').onclick = () => {
   if (venue && !small()) setVenue('', true);
+  else if (small() && readingArea()) {
+    const a = readingArea(), r = free(), y = (r.t + r.b) / 2;
+    const fit = fitArea(a);
+    // Restore the three-column width around the current row, even in a later year.
+    fit.y = Math.min(fit.y, y - (y - view.y) * fit.z / view.z);
+    fly(fit, 400);
+  }
   else goHome(540);
 };
 query.oninput = () => {
-  wanted = pending = null;
+  waitForFigure();
+  retry.hidden = true;
+  pending = null;
   search(true);
 };
+function clearSearch() {
+  query.value = '';
+  query.oninput();
+}
+$('#clear').onclick = () => {
+  clearSearch();
+  if (small() && !$('#clear').matches(':focus-visible')) query.blur();
+  else query.focus({ preventScroll: true });
+};
+$('#next-hit').onclick = () => nextHit(1);
+$('#previous-hit').onclick = () => nextHit(-1);
 function setVenue(name, animate = true) {
   if (name === venue && animate) {
-    if (!small()) goHome(540);
+    if (listPanel.hidden) goHome(540);
+    else listPanel.scrollTop = 0;
     return;
   }
-  wanted = pending = null;
+  waitForFigure();
+  pending = null;
   venue = name;
   if (venue) params.set('venue', venue);
   else params.delete('venue');
@@ -1575,16 +1796,20 @@ function setVenue(name, animate = true) {
 }
 for (const button of venueButtons) button.onclick = () => setVenue(button.dataset.venue, true);
 $('#q').onkeydown = e => {
-  if (e.key === 'Escape') { pending = null; e.target.value = ''; search(); e.target.blur(); }
+  if (e.key === 'Escape' && !e.isComposing) { clearSearch(); e.target.blur(); }
   if (e.key === 'Enter' && !e.isComposing && listPanel.hidden) nextHit(e.shiftKey ? -1 : 1);
 };
 addEventListener('keydown', e => {
+  if (!document.documentElement.hasAttribute('data-ready')) return;
   if ($('#figure').open) {
     if (e.key === 'ArrowRight') step(1);
     if (e.key === 'ArrowLeft') step(-1);
   } else if (e.key === 'Escape' && !$('#menu').hidden) {
     closeMenu();
     $('#sessions').focus();
+  } else if (e.key === 'Escape' && wanted) {
+    waitForFigure();
+    retry.hidden = true;
   } else if (e.key === '/' && document.activeElement !== $('#q') && !$('#about').open) {
     e.preventDefault();
     $('#q').focus();
@@ -1684,6 +1909,7 @@ function refresh() {
 }
 let wasSmall = small();
 addEventListener('resize', () => {
+  if (!document.documentElement.hasAttribute('data-ready')) return;
   if (small() === wasSmall) {
     // Refit the overview, while preserving a user's manual pan or zoom.
     if (view === homeView) goHome(0);
@@ -1696,7 +1922,10 @@ addEventListener('resize', () => {
   refresh();
 });
 
-refresh();
-const linked = byKey(location.hash.slice(1));
-if (linked) show(linked);
+if (articles && groups.length && boardLevels.length) {
+  refresh();
+  const linked = byKey(location.hash.slice(1));
+  if (linked) show(linked);
+  document.documentElement.setAttribute('data-ready', '');
+}
 addEventListener('hashchange', () => { const f = byKey(location.hash.slice(1)); if (f) show(f); });

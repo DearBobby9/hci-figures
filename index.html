@@ -10,7 +10,7 @@
 // Start the visible images alongside the scripts, one resolution per board.
 (() => {
   if (location.hash) return;
-  const hints = {"first":"chi2023","formats":[["half",100],["blocks",200],["hd",350]],"h":33195,"lanes":{"chi":{"first":"chi2023","h":21125,"sheets":["0c7ca036e8b0","e4948b1ba670","985702246068"],"w":41472},"imwut":{"first":"imwut2023","h":3767,"sheets":["ce106fa2faf2","949785ccdacb","2127c98ecc73"],"w":41472},"uist":{"first":"uist2023","h":3303,"sheets":["e0a19c16c2a0","e62bcb1bb437","f66f12e39551"],"w":41472}},"levels":{"chi2023":{"11":"52760b5c4af8","14":"2b409fb1b727","19":"a77c96443ac7","24":"f2b65a9b297c","32":"9b05148a13a9","48":"836392864a5b","7":"2ba307d26414","72":"1009e6575c7e"},"chi2024":{"11":"559af72fc489","14":"647259049ccb","19":"1a9fc2471322","24":"67be2b13578f","32":"4084b2a8a98e","48":"ed719116a0fa","7":"8112a8d82055","72":"84931464d47e"},"chi2025":{"11":"f005d5bb146c","14":"94172e55b748","19":"56836f2561e7","24":"705cd0727cda","32":"262587dfd37c","48":"1f2d7eda8a3c","7":"5fe9d6cc3b7a","72":"57fb2d84b180"},"chi2026":{"11":"4f49971dc5ea","14":"48503ffd89f7","19":"d1ad8280afdd","24":"9af6a5ddb350","32":"06d9b0ff521d","48":"a88aaf1b084b","7":"cdd06642500c","72":"f378b123c38a"},"imwut2023":{"11":"21d8091644d1","14":"68e8141a2162","19":"436f42b989d3","24":"7de50249a10d","32":"5761041016b8","48":"c7f438e3e86e","7":"0d26e95cab04","72":"748f677e3d21"},"imwut2024":{"11":"09cab6c183d3","14":"773717b33a7e","19":"d788f6395d7e","24":"801f477ed476","32":"167afb451aac","48":"35359ac06438","7":"3260a8bafe4b","72":"582cc76775f9"},"imwut2025":{"11":"6151723446ac","14":"99cf7c1fcb47","19":"ac6600ad5af3","24":"6c91ffcce078","32":"00e1921657b8","48":"f253fef3c476","7":"103de206795d","72":"169125afa938"},"imwut2026":{"11":"924628f472f3","14":"c0b1964ac85c","19":"a2d4162fe582","24":"9e9c81b6e0ce","32":"ab462e826cfb","48":"52840dcc31bd","7":"627b515cbf0e","72":"01f00291729f"},"uist2023":{"11":"ce59f9853645","14":"7935c467c2ad","19":"c5e735152863","24":"47e4cba74442","32":"550977df341e","48":"e1d2b9193a58","7":"87ff270a3f5a","72":"d06c17e38c50"},"uist2024":{"11":"1ae32d78284e","14":"25788f213ef9","19":"8e3048d1c7d9","24":"e88de775c510","32":"6d5c0b8d0c08","48":"1f933c111e1e","7":"2bb21596cf42","72":"5bdc6dc5aecf"},"uist2025":{"11":"a64d9d1118f7","14":"ca0344d2ba82","19":"49e7f886ca7b","24":"c1c57e25964c","32":"6bc5a8d4b959","48":"f744dbfe0716","7":"24ffe1c97b2c","72":"17b1d91a2279"},"uist2026":{"11":"40f86bd8c625","14":"e1c0ffa4b139","19":"75dd02fc165a","24":"b1fee0184a66","32":"3773aa138f21","48":"d21400f40243","7":"5c5486cf1342","72":"b5eebd1ba7bf"}},"version":"02fe36fd95d8","w":41472};
+  const hints = {"first":"chi2023","formats":[["half",100],["blocks",200],["hd",350]],"h":33195,"lanes":{"chi":{"first":"chi2023","h":21125,"sheets":["0c7ca036e8b0","e4948b1ba670","985702246068"],"w":41472},"imwut":{"first":"imwut2023","h":3767,"sheets":["ce106fa2faf2","949785ccdacb","2127c98ecc73"],"w":41472},"uist":{"first":"uist2023","h":3303,"sheets":["e0a19c16c2a0","e62bcb1bb437","f66f12e39551"],"w":41472}},"levels":{"chi2023":{"11":"52760b5c4af8","14":"2b409fb1b727","19":"a77c96443ac7","24":"f2b65a9b297c","32":"9b05148a13a9","48":"836392864a5b","7":"2ba307d26414","72":"1009e6575c7e"},"chi2024":{"11":"559af72fc489","14":"647259049ccb","19":"1a9fc2471322","24":"67be2b13578f","32":"4084b2a8a98e","48":"2989a0a7b911","7":"8112a8d82055","72":"179682b9b73e"},"chi2025":{"11":"f005d5bb146c","14":"94172e55b748","19":"56836f2561e7","24":"705cd0727cda","32":"262587dfd37c","48":"1f2d7eda8a3c","7":"5fe9d6cc3b7a","72":"57fb2d84b180"},"chi2026":{"11":"4f49971dc5ea","14":"48503ffd89f7","19":"d1ad8280afdd","24":"9af6a5ddb350","32":"06d9b0ff521d","48":"d299ce80e937","7":"cdd06642500c","72":"0289cbfbef7c"},"imwut2023":{"11":"21d8091644d1","14":"68e8141a2162","19":"436f42b989d3","24":"7de50249a10d","32":"5761041016b8","48":"c7f438e3e86e","7":"0d26e95cab04","72":"748f677e3d21"},"imwut2024":{"11":"09cab6c183d3","14":"773717b33a7e","19":"d788f6395d7e","24":"801f477ed476","32":"167afb451aac","48":"35359ac06438","7":"3260a8bafe4b","72":"582cc76775f9"},"imwut2025":{"11":"6151723446ac","14":"99cf7c1fcb47","19":"ac6600ad5af3","24":"6c91ffcce078","32":"00e1921657b8","48":"f253fef3c476","7":"103de206795d","72":"169125afa938"},"imwut2026":{"11":"924628f472f3","14":"c0b1964ac85c","19":"a2d4162fe582","24":"9e9c81b6e0ce","32":"ab462e826cfb","48":"823abfba0565","7":"627b515cbf0e","72":"18de4b9d2dfd"},"uist2023":{"11":"ce59f9853645","14":"7935c467c2ad","19":"c5e735152863","24":"47e4cba74442","32":"550977df341e","48":"18df63364bab","7":"87ff270a3f5a","72":"1fa3f9039f8a"},"uist2024":{"11":"1ae32d78284e","14":"25788f213ef9","19":"8e3048d1c7d9","24":"e88de775c510","32":"6d5c0b8d0c08","48":"9789c3a673c1","7":"2bb21596cf42","72":"26b22a518a89"},"uist2025":{"11":"a64d9d1118f7","14":"ca0344d2ba82","19":"49e7f886ca7b","24":"c1c57e25964c","32":"6bc5a8d4b959","48":"f744dbfe0716","7":"24ffe1c97b2c","72":"17b1d91a2279"},"uist2026":{"11":"40f86bd8c625","14":"e1c0ffa4b139","19":"75dd02fc165a","24":"b1fee0184a66","32":"3773aa138f21","48":"d21400f40243","7":"5c5486cf1342","72":"b5eebd1ba7bf"}},"version":"8bb917845f75","w":41472};
   const { levels, lanes, formats, version } = hints;
   const venue = (new URLSearchParams(location.search).get('venue') || '').toLowerCase();
   const lane = Object.hasOwn(lanes, venue) ? lanes[venue] : null;
@@ -38,18 +38,30 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="style.css?v=8edc2219">
-<script defer src="map.js?v=8edc2219"></script>
-<script defer src="app.js?v=8edc2219"></script>
+<link rel="stylesheet" href="style.css?v=c4e26f1f">
+<script defer src="map.js?v=c4e26f1f"></script>
+<script defer src="app.js?v=c4e26f1f"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  if (document.documentElement.hasAttribute('data-ready')) return;
+  const error = document.getElementById('boot-error');
+  for (const el of document.body.children) el.hidden = el !== error;
+  error.querySelector('button').onclick = () => location.reload();
+});
+</script>
 </head>
 <body>
-<main id="map" tabindex="0" aria-label="Figure canvas. Use the arrow keys to browse and Enter to open a figure.">
-  <div id="camera"><div id="world"></div><div id="labels"></div></div>
-</main>
-<main id="list" aria-label="Figure list" hidden><div id="stream"></div></main>
-
+<noscript>
+  <style>body > :not(noscript) {display:none!important}</style>
+  <div class="fallback">Enable JavaScript to browse HCI Figures or <a href="figures.jsonl">open the figure index</a>.</div>
+</noscript>
+<div id="boot-error" class="fallback" role="alert" hidden>
+  <h1>HCI Figures</h1>
+  <p>The gallery couldn’t load. Check your connection and try again.</p>
+  <button>Reload</button> <a href="figures.jsonl">Open the figure index</a>
+</div>
 <header>
-  <button class="brand" id="about-open" aria-haspopup="dialog" title="About HCI Figures">HCI Figures</button>
+  <button class="brand" id="about-open" aria-haspopup="dialog" aria-label="About HCI Figures" title="About HCI Figures">HCI Figures<span aria-hidden="true">i</span></button>
   <div id="venues" role="group" aria-label="Venue">
     <button data-venue="" aria-pressed="true">All</button>
     <button data-venue="CHI" aria-pressed="false">CHI</button>
@@ -61,19 +73,32 @@
     <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
   </button>
   <span class="spacer"></span>
-  <label class="search">
+  <div class="search" role="search">
     <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4 4"/></svg>
     <input id="q" placeholder="Search" aria-label="Search titles, authors, captions, sessions, issues, and DOIs" autocomplete="off" spellcheck="false" enterkeyhint="search">
-    <span id="count" aria-live="polite"></span><kbd>/</kbd>
-  </label>
+    <kbd>/</kbd>
+    <button id="clear" aria-label="Clear search" title="Clear search" hidden>×</button>
+    <div id="results" hidden>
+      <button id="previous-hit" aria-label="Previous match" title="Previous match">↑</button>
+      <span id="count" role="status" aria-atomic="true"></span>
+      <button id="next-hit" aria-label="Next match" title="Next match">↓</button>
+    </div>
+  </div>
   <button id="view" aria-pressed="false">
     <svg class="list-icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M3 5h.01 M3 12h.01 M3 19h.01 M8 5h13 M8 12h13 M8 19h13"/></svg>
     <svg class="canvas-icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
     <span>List</span>
   </button>
 </header>
-<nav class="panel" id="menu" aria-label="Sessions and issues" hidden></nav>
-<button class="panel" id="retry" hidden>Couldn’t load paper details. Retry</button>
+<nav class="panel" id="menu" aria-label="Sessions and issues" tabindex="-1" hidden></nav>
+<main id="map" tabindex="0" aria-label="Figure canvas. Use the arrow keys to browse and Enter to open a figure.">
+  <div id="camera"><div id="world"></div><div id="labels"></div></div>
+</main>
+<main id="list" aria-label="Figure list. Use the up and down arrows to browse, Enter to open and Tab to leave." tabindex="-1" hidden><div id="stream"></div></main>
+<div id="notice">
+  <span class="panel" id="progress" role="status" hidden>Loading figure…</span>
+  <button class="panel" id="retry" hidden>Couldn’t load paper details. Retry</button>
+</div>
 
 <div class="panel" id="zoom">
   <button id="zoom-out" aria-label="Zoom out">−</button>
@@ -83,19 +108,25 @@
 </div>
 
 <dialog id="figure" aria-labelledby="f-title" tabindex="-1" autofocus>
-  <img id="f-img" alt="">
+  <div class="nav">
+    <a id="full-image" target="_blank" rel="noreferrer">Full image ↗</a>
+    <button id="prev" aria-label="Previous figure">←</button><button id="next" aria-label="Next figure">→</button>
+    <button id="close">Close</button>
+  </div>
+  <a id="image-link" tabindex="-1" target="_blank" rel="noreferrer"><img id="f-img" alt=""></a>
+  <button id="image-retry" hidden>Full image unavailable. Retry</button>
   <div class="info">
     <div>
-      <h2 id="f-title"></h2>
+      <h2 id="f-title" aria-live="polite"></h2>
       <p id="f-authors"></p>
-      <p id="f-caption"></p>
+      <div id="f-source" hidden></div>
+      <p class="caption"><b id="caption-label" hidden></b><span id="f-caption"></span></p>
     </div>
     <aside>
       <p id="f-where"></p>
       <a id="f-link" target="_blank" rel="noreferrer">Open paper ↗</a>
       <a id="f-version" target="_blank" rel="noreferrer" hidden>arXiv version ↗</a>
       <p class="rights" id="f-rights"></p>
-      <div class="nav"><button id="prev" aria-label="Previous figure">←</button><button id="next" aria-label="Next figure">→</button><button id="close">Close</button></div>
     </aside>
   </div>
   <section id="similar" aria-labelledby="s-title"><h3 id="s-title">Similar figures</h3><div></div></section>
@@ -104,8 +135,10 @@
 <dialog id="about" aria-labelledby="about-title" tabindex="-1" autofocus>
   <h2 id="about-title">HCI Figures</h2>
   <p id="about-count"></p>
+  <p>Choose a year to zoom in, or switch to List for larger text. Use the arrow keys to browse and Enter to open a figure.</p>
   <p>We show Figure 1 wherever it appears. If a paper has no Figure 1, we use its first available illustration. <a href="without-figures.html">Papers without illustrations</a> are listed separately.</p>
-  <p>IMWUT papers follow their publication year and issue. UbiComp sessions are searchable across publication years.</p>
+  <p>IMWUT papers follow their publication year and issue. Try “September 2026” or “Issue 3”. Article searches include both catalogue and PDF numbers. UbiComp sessions can span two publication years.</p>
+  <p>Page numbers refer to the source copy, excluding repository covers. We clean up line breaks and mark excerpts and gallery notes.</p>
   <p>Similar figures are matched automatically by how the images look.</p>
   <p>Rights to every figure remain with its authors and publisher. Figures are shown for non-commercial research, each with its license and a link to its paper.</p>
   <p id="about-contact"></p>

@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Cite this entry for the gallery. Cite each paper for its illustrations."
+title: HCI Figures
+type: software
+authors:
+  - name: HCI Figures contributors
+version: "1.2.0"
+date-released: 2026-12-28
+url: "https://dearbobby9.github.io/hci-figures/"
+repository-code: "https://github.com/DearBobby9/hci-figures"
