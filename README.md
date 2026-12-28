@@ -29,7 +29,7 @@ Open the folder in Claude Code, Codex, Cursor, or a similar tool and try one of 
 | `sheets/` | 321 overview images grouped by publication year and session or issue |
 | `index.html` and `thumbs/` | The gallery |
 
-CHI and UIST figures follow the conference programs. IMWUT figures are grouped by publication year. For papers we matched to the UbiComp program, we show the session and the year of the presentation. For the rest, we use the journal issue.
+CHI and UIST follow the conference year and session. IMWUT follows the publication year, with the March, June, September and December issues stacked in order. Open **Issues** to jump to a month or browse a UbiComp session across publication years.
 
 ## Rights
 

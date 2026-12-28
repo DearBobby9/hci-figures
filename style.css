@@ -243,3 +243,21 @@ dialog h2 { margin: 0; font-size: 20px; line-height: 27px; text-wrap: balance; }
   .editions button { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+.session.pinned { background: var(--card); padding: 3px 9px; border-radius: 6px; box-shadow: 0 0 0 1px var(--rule); }
+.yearjump button, .programs summary { font-size: 13px; font-weight: 600; cursor:pointer; padding: 13px 10px 8px; }
+.yearjump button:hover,.programs summary:hover { text-decoration:underline; }
+.programs:not(:empty){border-top:1px solid var(--rule);margin-top:12px;}
+.program-years {display:flex;gap:4px;padding:8px 0 4px;}
+.program-years button {height:32px;border-radius:6px;font-size:13px;font-weight:600;padding:0 12px;}
+.program-years button[aria-pressed=true] { background: var(--ink); color:var(--card); }
+.entries.issues {columns:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;}
+.entries.issues button {align-items:center; background:var(--bg);padding:13px 10px;}
+.entries.issues button:hover,.entries.issues button:focus-visible {background:var(--hover);}
+@media (max-width:1000px){.entries.issues{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:560px){.entries.issues{grid-template-columns:1fr;}.program-years button {padding:0 8px;}}
+
+.session span { color: var(--muted); font: 12px/1.4 var(--numbers); }
+.month { width: 30px; height: 24px; color: var(--muted); font-size: 11px; font-weight: 550; }
+.month:hover, .month:focus-visible { color: var(--ink); text-decoration: underline; }
+.programs .entries [aria-pressed=true] { background: var(--hover); text-decoration: underline; }

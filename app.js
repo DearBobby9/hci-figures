@@ -46,7 +46,12 @@ function highlight(text) {
 // Initial geometry needs no paper titles, bylines or captions.
 for (const [slug, [names, rows]] of Object.entries(editions)) {
   const vName = slug.slice(0, -4).toUpperCase(), year = Number(slug.slice(-4)), where = `${vName} ${year}`;
-  const sessions = names.map(name => ({ name, figures: [] }));
+  const sessions = names.map(name => {
+    if (vName !== 'IMWUT') return { name, figures: [] };
+    const issue = Number(name.split(' ').at(-1));
+    const month = ['March', 'June', 'September', 'December'][issue - 1];
+    return { name: month + ' ' + year + ' · Issue ' + issue, month, issue, figures: [] };
+  });
   for (const [key, i, imgH] of rows) {
     const id = slug + '-' + key;
     const f = { id, key, imgH, H: imgH + 77, v: version, title: '', author: '', where,
@@ -62,6 +67,13 @@ for (const [slug, [names, rows]] of Object.entries(editions)) {
   groups.push({ name: where, slug, venue: vName, year, sessions, figures });
 }
 
+// Reports are optional metadata. Session filters can span two publication years.
+const reportGroups = new Map();
+for (const [name, ids] of Object.entries(window.GALLERY_MAP.programs)) {
+  const papers = ids.map(i => F[i]);
+  for (const f of papers) { f.session = name; f.report = name; }
+  reportGroups.set(name.toLowerCase().replace(/\s+/g,' '), papers);
+}
 // Preserve the edition order across the canvas, menu and list as collections grow.
 const venueOrder = [...new Set(groups.map(g => g.venue))];
 const venueSet = new Set(venueOrder.map(v => v.toLowerCase()));
@@ -284,16 +296,17 @@ function removeCard(f) {
 function layoutSessions(a, x, y, width, inner) {
   if (a.inner === inner && a.x === x && a.y === y && a.w === width) return;
   Object.assign(a, { x, y, w: width, inner });
-  const colY = Array(inner).fill(y + PAD + YEAR_HEAD);
+  const band = a.venue === 'IMWUT';
+  const colY = Array(band ? 1 : inner).fill(y + PAD + YEAR_HEAD);
   for (const s of a.sessions) {
     const c = shortest(colY);
     s.x = x + PAD + c * (CLUSTER + SESSION_GAP);
     s.y = colY[c];
-    s.w = CLUSTER;
-    const cardY = Array(3).fill(s.y + SESSION_HEAD);
+    s.w = band ? width - 2 * PAD : CLUSTER;
+    const cardY = Array(band ? inner * 3 : 3).fill(s.y + SESSION_HEAD);
     for (const f of s.figures) {
       const k = shortest(cardY);
-      f.x = s.x + k * (CARD + GAP);
+      f.x = s.x + k * (CARD + GAP) + Math.floor(k / 3) * (SESSION_GAP - GAP);
       f.y = cardY[k];
       cardY[k] += f.H + GAP;
     }
@@ -449,6 +462,16 @@ function mountArea(a, compact) {
   const name = esc(a.name);
   a.badge = label('board-badge', `<strong>${name}</strong><span></span>`, () => focusEdition(a));
   a.title = label('year', `${name}<span></span>`, () => focusEdition(a));
+  if (a.venue === 'IMWUT') {
+    for (const s of a.sessions) {
+      s.tick = compact ? null : label('month', s.month.slice(0,3), () => go(a,s));
+      if (s.tick) {
+        s.tick.setAttribute('aria-label', s.name);
+        s.tick.title = s.name + ' · ' + s.figures.length;
+        s.tick.hidden = true;
+      }
+    }
+  }
   if (!a.zone) {
     a.zone = make('div', 'zone');
     a.zone.onpointerenter = () => a.badge.classList.add('over');
@@ -475,7 +498,25 @@ function focusEdition(a) {
   fly(fitArea(a), 650);
 }
 
+function readingArea() {
+  if (!listPanel.hidden) {
+    const item = entries[indexAt(listPanel.scrollTop + listPanel.clientHeight * .32)]?.item;
+    return areas.find(a => a === item || a.slug === item?.slug || a.sessions.includes(item));
+  }
+  const cx = (innerWidth / 2 - view.x) / view.z;
+  const cy = (innerHeight / 2 - view.y) / view.z;
+  return areas.find(a => (!venue || a.venue === venue) && cx >= a.x && cx <= a.x + a.w &&
+    cy >= a.y && cy <= a.y + a.h);
+}
+const browseCaption = $('#sessions span');
+function browseLabel() {
+  const a = small() && listPanel.hidden && readingArea();
+  const showYear = a && a.venue !== 'IMWUT' && view.y + (a.y + PAD + YEAR_HEAD) * view.z < 118;
+  const title = showYear ? a.name : venue === 'IMWUT' ? 'Issues' : venue ? 'Sessions' : 'Browse';
+  if (browseCaption.textContent !== title) browseCaption.textContent = title;
+}
 function counts() {
+  browseLabel();
   for (const a of areas) {
     let n = 0;
     for (const s of a.sessions) {
@@ -505,9 +546,12 @@ const { boards: boardFiles, packs } = window.GALLERY_MAP;
 const brokenBoards = new Set();
 let searchAccent;
 const boardLevels = Object.keys(Object.values(boardFiles)[0][1]).map(Number);
-function boardLevel(z) {
+function boardLevel(z, focused = false) {
   const target = 286 * z * devicePixelRatio;
-  return boardLevels.find(n => n >= target) || boardLevels.at(-1);
+  const fit = Math.min((innerWidth-154)/bounds.w, (innerHeight-228)/bounds.h, 1);
+  const budget = 286 * (innerHeight - 228) / (bounds.h * 1.15) * devicePixelRatio;
+  const threshold = !focused && z <= fit + 1e-8 ? Math.min(target, budget) : target;
+  return boardLevels.find(n => n >= threshold) || boardLevels.at(-1);
 }
 
 function showBoard(a, picture, pixels) {
@@ -524,7 +568,7 @@ function overview(a, z) {
   if (a.board) shade(a);
   // Avoid fetching intermediate resolutions while the camera is moving.
   if (inMotion && (a.board || a.nextBoard)) return;
-  const level = inMotion ? boardLevels[1] : boardLevel(z);
+  const level = inMotion ? boardLevels[1] : boardLevel(z, venue === a.venue);
   const ok = n => !brokenBoards.has(a.slug + '-' + n);
   const pixels = ok(level) ? level : boardLevels.find(n => n > level && ok(n)) || boardLevels.findLast(ok);
   if (!pixels) return;
@@ -611,10 +655,11 @@ function updateCard(f) {
 function preparePacks(a) {
   if (a.packed) return;
   a.packed = true;
-  for (let start = 0; start < a.figures.length; start += packs.count) {
+  const size = packs.perVenue?.[a.venue] || packs.count;
+  for (let start = 0; start < a.figures.length; start += size) {
     const cols = Array(packs.columns).fill(4);
-    const pack = { slug: a.slug, id: start / packs.count, width: 4 + packs.columns * 204 };
-    for (const f of a.figures.slice(start, start + packs.count)) {
+    const pack = { slug: a.slug, id: start / size, width: 4 + packs.columns * 204 };
+    for (const f of a.figures.slice(start, start + size)) {
       const c = shortest(cols), h = Math.max(1, Math.round(f.imgH * 200 / 286));
       f.block = { area: a, pack, x: 4 + 204 * c, y: cols[c], h };
       cols[c] += h + 4;
@@ -807,26 +852,55 @@ function setHidden(el, hide) {
   if (el.hidden !== hide) el.hidden = hide;
 }
 
+function drawMonths(a, Y, right) {
+      const mids = a.sessions.map(s => Y(s.y + s.h / 2));
+      // Separate close targets symmetrically without changing the bands.
+      const down = mids.slice(), up = mids.slice();
+      for (let i=1; i<mids.length; i++) down[i] = Math.max(mids[i], down[i-1]+24);
+      for (let i=mids.length-2; i>=0; --i) up[i] = Math.min(mids[i], up[i+1]-24);
+      for (const [i,s] of a.sessions.entries()) {
+        const mid = (down[i] + up[i]) / 2;
+        setHidden(s.tick, mid < 76 || mid > innerHeight-12);
+        if (!s.tick.hidden) s.tick.style.transform = 'translate(' + right + 'px,' + (mid-12) + 'px)';
+      }
+}
+function positionIssue(s, x, y, z, dx = 0, dy = 0) {
+  const top = y + (s.y + SESSION_HEAD) * z - 25, edge = small() ? 114 : 73;
+  const px = Math.max(x + s.x * z + 3, 14), py = Math.max(top, edge);
+  const room = Math.min(x + (s.x + s.w) * z, innerWidth - 8) - px - 3;
+  const el = s.label;
+  setHidden(el, room < 125 || y + (s.y + s.h) * z < py + 28);
+  if (el.hidden) return;
+  el.classList.toggle('pinned', top < edge);
+  el.style.transform = 'translate(' + (px - dx) + 'px,' + (py - dy) + 'px)';
+  el.style.maxWidth = Math.min(252, Math.floor(room)) + 'px';
+}
 function draw() {
   if (scheduled) cancelAnimationFrame(scheduled);
   scheduled = 0;
   if (!listPanel.hidden) return;
   const { x, y, z } = view, X = n => x + n * z, Y = n => y + n * z;
   const compact = small(), far = z < FAR;
+  if (compact) browseLabel();
   const preferBoards = inMotion && !flying && world.classList.contains('overview');
   const boards = !compact && (far || (preferBoards && z < .44));
   // A flight into a board already preloads its target. Mount the visible
   // cards first and fill the full overscan margin as the flight settles.
-  const margin = boards ? 105 : compact ? 152 : flying ? 48 : 164;
+  // Load only the first screen on a phone at rest. The first input fills
+  // the normal overscan, then the native buffer can handle small moves.
+  const openingIssue = compact && venue === 'IMWUT' && view === homeView && !inMotion;
+  const margin = openingIssue ? 12 : boards ? 105 : compact ? 152 : flying ? 48 : 164;
   // Retain the overscan margin. Between boundaries the compositor only
   // needs the common translation of the scene and its fixed-size labels.
   if (inMotion && lastPan && lastPan.z === z && lastPan.boards === boards &&
       Math.abs(x - lastPan.x) < margin - 30 && Math.abs(y - lastPan.y) < margin - 30) {
-    panBuffer(x - lastPan.x, y - lastPan.y);
+    const dx = x - lastPan.x, dy = y - lastPan.y;
+    panBuffer(dx, dy);
+    if (!boards) for (const s of visibleLabels) if (s.issue) positionIssue(s, x, y, z, dx, dy);
     return;
   }
   const translating = inMotion && lastPan?.z === z;
-  lastPan = {x, y, z, boards};
+  lastPan = openingIssue ? null : {x, y, z, boards};
   panBuffer(0, 0);
   world.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')';
   const previewLevel = previewAt(z);
@@ -872,6 +946,15 @@ function draw() {
   generation++;
   for (const a of areas) {
     const on = a.x + a.w > left && a.x < right && a.y + a.h > top && a.y < bottom;
+    if (a.venue === 'IMWUT' && !compact) {
+      const right = X(a.x + a.w);
+      const ticks = on && boards && venue === 'IMWUT' && z >= .028 && right > 0 && right + 30 <= innerWidth;
+      if (!ticks && a.monthsShown) {
+        for (const s of a.sessions) setHidden(s.tick, true);
+      }
+      a.monthsShown = ticks;
+      if (ticks) drawMonths(a, Y, right);
+    }
     if (!on || !boards) setHidden(a.badge, true);
     setHidden(a.title, !on || boards);
     if (!on) {
@@ -893,23 +976,32 @@ function draw() {
         a.badge.style.width = width + 'px';
         a.badge.style.transform = `translate(${start}px,${top}px) translateY(-100%)`;
       }
-      overview(a, a.venue === venue ? z : backdrop);
+      // A compact issue row exposes more of the dimmed conference
+      // neighbors. Reuse decoded covers and limit only new background loads.
+      if (venue === 'IMWUT' && a.venue !== venue && z <= homeView?.z) {
+        if (a.board) shade(a);
+        else overview(a, Math.min(backdrop, 11 / (286 * devicePixelRatio)));
+      } else overview(a, a.venue === venue ? z : backdrop);
       continue;
     }
     preparePacks(a);
     a.title.style.transform = `translate(${X(a.x + PAD) + 3}px,${Y(a.y + PAD + YEAR_HEAD / 2) - 22}px)`;
     for (const s of a.sessions) {
       if (s.x + s.w < left || s.x > right || s.y + s.h < top || s.y > bottom) continue;
-      if (!far && s.y + SESSION_HEAD >= top) {
+      if (!far && (s.y + SESSION_HEAD >= top || s.issue)) {
         if (!s.label) {
-          s.label = label('session', `<b>${esc(s.name)}</b>`, () => fly(fitBox(s, 1), 650));
+          const count = s.issue || s.figures.length > 18 ? '<span>' + s.figures.length + '</span>' : '';
+          s.label = label('session', '<b>' + esc(s.name) + '</b>' + count, () => go(a, s));
           s.label.title = s.name;
           s.label.classList.toggle('none', !s.count);
           visibleLabels.add(s);
         }
         s.generation = generation;
-        s.label.style.transform = `translate(${X(s.x) + 3}px,${Y(s.y + SESSION_HEAD) - 25}px)`;
-        s.label.style.maxWidth = s.w * z - 6 + 'px';
+        if (s.issue) positionIssue(s, x, y, z);
+        else {
+          s.label.style.transform = 'translate(' + (X(s.x)+3) + 'px,' + (Y(s.y+SESSION_HEAD)-25) + 'px)';
+          s.label.style.maxWidth = (s.w * z - 6) + 'px';
+        }
       }
       for (const f of s.figures) {
         if (f.x + CARD < left || f.x > right || f.y + f.H < top || f.y > bottom) continue;
@@ -1011,7 +1103,28 @@ function exactPaper(term) {
 // including the special case where a venue name is a whole search term.
 const searches = new Map();
 function filterPapers(words) {
-  const key = venue + ':' + words.join(' ');
+  const phrase = words.join(' ');
+  const exactGroup = reportGroups.get(phrase);
+  if (exactGroup) return order.filter(f => exactGroup.includes(f));
+  const journal = venue === 'IMWUT' || words.includes('imwut');
+  if (journal || words.includes('ubicomp')) {
+    let report, year, issue, month, article;
+    let rest = phrase.replace(/\bubicomp (\d{4})\b/, (_,n) => {report = n; return ' ';});
+    if (journal) {
+      rest = rest.replace(/\bimwut\b/g, ' ').replace(/\b(20\d{2})\b/, (_,n) => {year = +n; return ' ';})
+        .replace(/\bissue ([1-4])\b/, (_,n)=>{issue=+n;return ' ';})
+        .replace(/\barticle (\d+)\b/, (_,n)=>{article=+n;return ' ';});
+      rest = rest.replace(/\b(march|june|september|december)\b/, name=>{month=name;return ' ';});
+    }
+    if (report || year || issue || month || article) {
+      const more = rest.trim().split(/\s+/).filter(Boolean);
+      return order.filter(f => f.venue === 'IMWUT' && (!year || f.year === year) &&
+        (!issue || f.group.issue === issue) && (!month || f.group.month.toLowerCase() === month) &&
+        (!article || (f.publication||f.text).toLowerCase().includes('article ' + article + ' · p. ')) &&
+        (!report || f.report?.startsWith('UbiComp ' + report + ' ·')) && more.every(w=>f.text.includes(w)));
+    }
+  }
+  const key = venue + ':' + phrase;
   if (searches.has(key)) return searches.get(key);
   let base = order;
   const word = words.at(-1);
@@ -1053,7 +1166,7 @@ function search(batch = false) {
     if (!searchFrame) searchFrame = requestAnimationFrame(paintSearch);
     return;
   }
-  highlightPattern = t.length ? new RegExp('(' + t.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi') : null;
+  highlightPattern = t.length && !reportGroups.has(t.join(' ')) ? new RegExp('(' + t.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi') : null;
   hits = direct ? (!venue || direct.venue === venue ? [direct] : [])
     : t.length ? filterPapers(t) : null;
   matches = hits ? new Set(hits) : null;
@@ -1231,11 +1344,14 @@ function setList(on) {
   closeMenu();
   $('#view span').textContent = on ? 'Canvas' : 'List';
   $('#view').setAttribute('aria-pressed', on);
-  if (on) list();
+  if (on) { list(); browseLabel(); }
   else {
     scrollX0 = scrollY0 = null;
     for (const f of mounted) updateCard(f);
-    draw();
+    if (hits?.length && reportGroups.has(terms().join(' '))) {
+      const f = hits[Math.max(0,current)];
+      fly(fitBox(cardBox(f), .85), 0);
+    } else draw();
   }
 }
 
@@ -1252,9 +1368,56 @@ function menu() {
     return;
   }
   const tabs = make('div', 'editions'), entries = make('div', 'entries');
+  const jump = make('div','yearjump'), programs = make('div','programs');
   const select = item => {
     menuYear = item.area.name;
     for (const b of tabs.children) b.setAttribute('aria-pressed', b.textContent === menuYear);
+    const a = item.area;
+    const start = make('button', '', 'Go to ' + esc(a.name));
+    start.onclick = () => {
+      closeMenu();
+      if (!listPanel.hidden) scrollToEntry(a.sessions.find(s => s.count).listIndex-1);
+      else if (matches) go(a, a.sessions.find(s => s.count));
+      else focusEdition(a);
+    };
+    jump.replaceChildren(start);
+    entries.classList.toggle('issues', a.venue === 'IMWUT');
+    programs.replaceChildren();
+    if (a.venue === 'IMWUT') {
+      const section = make('details', '', '<summary>UbiComp sessions · all publication years</summary>');
+      const container = make('div', 'entries');
+      const years = make('div','program-years');
+      const events = Object.keys(window.GALLERY_MAP.programs);
+      const choose = year => {
+        for (const b of years.children) b.setAttribute('aria-pressed', b.textContent === year);
+        const keys = events.filter(n => n.split(' ')[1] === year).sort((a,b) => a.localeCompare(b, 'en', {numeric:true}));
+        container.replaceChildren(...keys.map(name => {
+          const b = make('button', '', '<b>' + esc(name.slice(name.indexOf('·') + 1).trim()) + '</b><span>' + window.GALLERY_MAP.programs[name].length + '</span>');
+          b.title = name;
+          b.setAttribute('aria-pressed', query.value === name);
+          b.onclick = () => {
+            closeMenu();
+            query.value = name;
+            search();
+            if (listPanel.hidden) setList(true);
+          };
+          return b;
+        }));
+      };
+      const yearsPresent = [...new Set(events.map(n=>n.split(' ')[1]))].sort();
+      for (const yr of yearsPresent) {
+        const b = make('button','',yr);
+        b.onclick=()=>choose(yr);
+        years.append(b);
+      }
+      const lastYear = query.value.match(/^UbiComp (\d{4})\b/i)?.[1] || String(a.year);
+      section.ontoggle = () => {
+        if (section.open && !container.childElementCount)
+          choose(yearsPresent.includes(lastYear) ? lastYear : yearsPresent.at(-1));
+      };
+      section.append(years,container);
+      programs.append(section);
+    }
     entries.replaceChildren(...item.sessions.map(({s, n}) => {
       const b = make('button', '', `<b>${highlight(s.name)}</b><span>${n}</span>`);
       b.onclick = () => { closeMenu(); go(item.area, s); };
@@ -1267,7 +1430,7 @@ function menu() {
     button.onclick = () => select(item);
     tabs.append(button);
   }
-  panel.replaceChildren(tabs, entries);
+  panel.replaceChildren(tabs, jump, entries, programs);
   select(editions.find(item => item.area.name === menuYear) || editions[0]);
 }
 
@@ -1280,8 +1443,16 @@ function closeMenu() {
 }
 
 function go(a, s) {
-  if (listPanel.hidden) fly(fitBox(s, 1), 650);
-  else scrollToEntry(s.listIndex);
+  if (!listPanel.hidden) return scrollToEntry(s.listIndex);
+  if (venue && venue !== a.venue && !small()) setVenue('',false);
+  const full = fitBox(s, 1);
+  if (full.z >= .30) return fly(full, 650);
+  const matching = matches && s.figures.find(f => matches.has(f));
+  if (matching) return fly(fitBox(cardBox(matching), .85), 650);
+  const r = free(), width = r.r-r.l;
+  const z = small() ? Math.max(.31,Math.min(.8,width/1072)) : .62;
+  fly({z, x: r.l + Math.max(0, (width - s.w*z)/2) - s.x*z,
+          y: r.t + Math.max(0, 27-SESSION_HEAD*z) - s.y*z}, 650);
 }
 
 
@@ -1306,8 +1477,8 @@ function show(f) {
   $('#f-title').innerHTML = highlight(f.title);
   $('#f-authors').innerHTML = highlight(f.authors.join(', '));
   $('#f-caption').innerHTML = highlight(f.caption);
-  $('#f-where').innerHTML = `<b>${esc(f.where)}</b><span>${highlight(f.session)}</span>`
-    + (f.publication ? `<span>${highlight(f.publication)}</span>` : '');
+  const fields = f.report ? [f.publication, f.report] : [f.session, f.publication];
+  $('#f-where').innerHTML = '<b>' + esc(f.where) + '</b>' + fields.filter(Boolean).map(text => '<span>' + highlight(text) + '</span>').join('');
   $('#f-link').href = 'https://doi.org/' + f.doi;
   const version = $('#f-version');
   version.hidden = !f.version_url;
@@ -1358,6 +1529,7 @@ $('#about-repo').href = REPO;
 $('#sessions').onclick = () => {
   if (searchFrame) paintSearch();
   if (!$('#menu').hidden) return closeMenu();
+  if (!listPanel.hidden || small() || view.z >= FAR) menuYear = readingArea()?.name || menuYear;
   menu();
   $('#menu').hidden = false;
   $('#menu').scrollTop = 0;

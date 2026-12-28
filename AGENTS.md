@@ -12,7 +12,7 @@ This repository holds 6297 first illustrations from CHI, UIST, and IMWUT (2023â€
 | `image` | Path of the image in this repository |
 | `title`, `authors`, `venue`, `year`, `doi`, `url` | The paper |
 | `caption` | Full figure caption |
-| `session` | Group shown in the gallery. For IMWUT this is the UbiComp year and session, or the journal issue if we found no match |
+| `session` | Conference session. For IMWUT this gives the UbiComp year and session when known, or the journal issue otherwise |
 | `volume`, `issue`, `article` | IMWUT volume, issue, and article number. The `year` field always refers to publication |
 | `illustration`, `paper_page` | Original label and page number, counting from the start of the paper and excluding repository covers |
 | `is_teaser` | For IMWUT, whether Figure 1 spans the full width of the first page |
@@ -23,7 +23,7 @@ This repository holds 6297 first illustrations from CHI, UIST, and IMWUT (2023â€
 | `sheet` | Overview image that contains this figure |
 | `similar` | Up to six ids of figures that look alike, best first. Matched by an image model, not checked by hand. May be empty |
 
-**By subject**, search paper titles and captions as well as session names. Names change from year to year, and some IMWUT papers are listed by issue.
+**By subject**, search paper titles and captions as well as session names. For a complete IMWUT issue, filter by publication `year` and `issue`, then sort by `article`. A single UbiComp session can span two publication years.
 
 ```bash
 jq -r 'select((.session | test("haptic"; "i")) and .license=="CC BY 4.0") | [.id, .title, .image] | @tsv' figures.jsonl
