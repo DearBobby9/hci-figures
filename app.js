@@ -7,21 +7,6 @@ const YEAR_GAP = 1600, LANE_GAP = 2500, MOBILE_GAP = 160;
 const FAR = .24;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-// Venue palette with graceful fallback as new conferences (IMWUT, CSCW, DIS, ...) are added.
-const PALETTE = {
-  CHI:   { color: '#2f65d4', fill: 'rgba(47,101,212,.075)', stroke: 'rgba(47,101,212,.22)', ring: 'rgba(47,101,212,.38)' },
-  UIST:  { color: '#c97126', fill: 'rgba(201,113,38,.08)',  stroke: 'rgba(201,113,38,.24)', ring: 'rgba(201,113,38,.38)' },
-  IMWUT: { color: '#248566', fill: 'rgba(36,133,102,.08)',  stroke: 'rgba(36,133,102,.24)', ring: 'rgba(36,133,102,.38)' },
-  CSCW:  { color: '#7c4dcc', fill: 'rgba(124,77,204,.08)',  stroke: 'rgba(124,77,204,.24)', ring: 'rgba(124,77,204,.38)' },
-  DIS:   { color: '#c2416d', fill: 'rgba(194,65,109,.08)',  stroke: 'rgba(194,65,109,.24)', ring: 'rgba(194,65,109,.38)' },
-};
-const FALLBACK_COLORS = ['#0d9488', '#6366f1', '#b45309', '#be185d', '#4f46e5'];
-const themeFor = name => PALETTE[name] || (() => {
-  let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const color = FALLBACK_COLORS[h % FALLBACK_COLORS.length];
-  return { color, fill: 'rgba(100,116,139,.08)', stroke: 'rgba(100,116,139,.24)', ring: 'rgba(37,89,214,.35)' };
-})();
-
 const F = [], byId = new Map(), bySuffix = new Map(), groups = [];
 const map = $('#map'), world = $('#world'), labels = $('#labels'), listPanel = $('#list'), query = $('#q');
 // A small native scroll range lets the compositor pan the already painted
@@ -82,17 +67,12 @@ const venueOrder = [...new Set(groups.map(g => g.venue))];
 const venueSet = new Set(venueOrder.map(v => v.toLowerCase()));
 {
   const bar = $('#venues');
-  const existing = new Map([...bar.querySelectorAll('[data-venue]')].map(b => [b.dataset.venue, b]));
-  for (const vName of venueOrder) {
-    let b = existing.get(vName);
-    if (!b) {
-      b = make('button', '', `<i class="vdot" aria-hidden="true"></i>${esc(vName)}`);
-      b.dataset.venue = vName;
-      b.setAttribute('aria-pressed', 'false');
-      bar.append(b);
-    }
-    const dot = b.querySelector('.vdot');
-    if (dot) dot.style.setProperty('--vcolor', themeFor(vName).color);
+  const existing = new Set([...bar.querySelectorAll('[data-venue]')].map(b => b.dataset.venue));
+  for (const name of venueOrder) {
+    if (existing.has(name)) continue;
+    const button = make('button', '', esc(name));
+    button.dataset.venue = name;
+    bar.append(button);
   }
   venueButtons = [...bar.querySelectorAll('[data-venue]')];
   const initialVenue = (params.get('venue') || '').toUpperCase();
@@ -397,50 +377,29 @@ function place() {
       if (!rowBoards.length) continue;
       const laneH = Math.max(...rowBoards.map(a => a.h));
       const midY = laneTop + laneH / 2;
-      const theme = themeFor(vName);
       const riverGroup = svgEl('g', { class: 'river-lane' });
-
-      // Venue horizontal center axis
       const firstX = rowBoards[0].x, lastRight = rowBoards.at(-1).x + rowBoards.at(-1).w;
-      riverGroup.append(svgEl('line', {
-        x1: firstX - 420, y1: midY, x2: lastRight + 420, y2: midY,
-        stroke: theme.stroke, 'stroke-width': 36
-      }));
 
       // Position each year's board vertically centered on the venue's axis.
       for (const a of rowBoards) {
         layoutSessions(a, a.x, Math.round(midY - a.h / 2), colW, colInner);
       }
 
-      // Continuous translucent Bezier river ribbon connecting consecutive years.
-      if (rowBoards.length > 1) {
-        let d = `M ${rowBoards[0].x} ${rowBoards[0].y}`;
-        for (let i = 0; i < rowBoards.length; i++) {
-          const cur = rowBoards[i];
-          d += ` L ${cur.x + cur.w} ${cur.y}`;
-          if (i + 1 < rowBoards.length) {
-            const nxt = rowBoards[i + 1], mx = (cur.x + cur.w + nxt.x) / 2;
-            d += ` C ${mx} ${cur.y}, ${mx} ${nxt.y}, ${nxt.x} ${nxt.y}`;
-          }
-        }
-        for (let i = rowBoards.length - 1; i >= 0; i--) {
-          const cur = rowBoards[i];
-          d += ` L ${cur.x} ${cur.y + cur.h}`;
-          if (i > 0) {
-            const prv = rowBoards[i - 1], mx = (prv.x + prv.w + cur.x) / 2;
-            d += ` C ${mx} ${cur.y + cur.h}, ${mx} ${prv.y + prv.h}, ${prv.x + prv.w} ${prv.y + prv.h}`;
-          }
-        }
-        d += ' Z';
+      // Join only the gaps. No stroke or tinted background under the figures.
+      for (let i = 1; i < rowBoards.length; i++) {
+        const prev = rowBoards[i - 1], next = rowBoards[i];
+        const x1 = prev.x + prev.w, x2 = next.x, mid = (x1 + x2) / 2;
+        const y1 = prev.y + prev.h, y2 = next.y + next.h;
         riverGroup.append(svgEl('path', {
-          d, fill: theme.fill, stroke: theme.stroke, 'stroke-width': 26
+          d: `M ${x1} ${prev.y} C ${mid} ${prev.y}, ${mid} ${next.y}, ${x2} ${next.y}` +
+             ` V ${y2} C ${mid} ${y2}, ${mid} ${y1}, ${x1} ${y1} Z`
         }));
       }
 
       svg.append(riverGroup);
       const box = { x: firstX, y: laneTop, w: lastRight - firstX, h: laneH };
       laneBoxes.set(vName, box);
-      laneMeta.push({ venue: vName, midY, firstX, riverGroup, boards: rowBoards, box, theme });
+      laneMeta.push({ venue: vName, midY, firstX, riverGroup, boards: rowBoards });
       laneTop += laneH + LANE_GAP;
     }
 
@@ -448,20 +407,18 @@ function place() {
     svg.setAttribute('height', totalH);
 
     // Subtle vertical year alignment guides behind all rivers.
-    const guideGroup = svgEl('g', {});
+    const guideGroup = svgEl('g', { class: 'year-guides' });
     for (const yr of years) {
       const cx = colX.get(yr) + colW / 2;
-      guideGroup.append(svgEl('line', {
-        x1: cx, y1: -540, x2: cx, y2: totalH + 360,
-        stroke: 'rgba(100,116,139,.18)', 'stroke-width': 24, 'stroke-dasharray': '140 160'
-      }));
+      guideGroup.append(svgEl('line', { x1: cx, y1: 0, x2: cx, y2: totalH }));
       const colBox = { x: colX.get(yr), y: 0, w: colW, h: totalH };
       const el = label('year-axis', esc(String(yr)), () => {
         if (venue) setVenue('', false);
         fly(fitBox(colBox, .4, { axis: true }), 650);
       });
       el.title = `Focus ${yr} across conferences`;
-      yearAxes.push({ year: yr, cx, topY: 0, el, box: colBox });
+      yearAxes.push({ cx, el });
+      for (const a of selected) if (a.year === yr) a.yearLabel = el;
     }
     svg.prepend(guideGroup);
 
@@ -469,10 +426,11 @@ function place() {
     for (const lane of laneMeta) {
       const el = label(
         'venue-axis',
-        `<strong><i class="vdot" style="--vcolor:${lane.theme.color}"></i>${esc(lane.venue)}</strong><span></span>`,
+        `<strong>${esc(lane.venue)}</strong><span></span>`,
         () => setVenue(venue === lane.venue ? '' : lane.venue)
       );
       el.title = `Focus ${lane.venue} river`;
+      for (const a of lane.boards) a.venueLabel = el;
       venueAxes.push({ venue: lane.venue, x: lane.firstX, midY: lane.midY, el, river: lane.riverGroup, boards: lane.boards });
     }
 
@@ -488,13 +446,13 @@ function place() {
 }
 
 function mountArea(a, compact) {
-  const theme = themeFor(a.venue);
-  const badgeHtml = `<strong><i class="vdot" style="--vcolor:${theme.color}"></i>${esc(a.venue)}<b>${a.year}</b></strong><span></span>`;
-  a.badge = label('board-badge', badgeHtml, () => focusEdition(a));
-  a.badge.title = a.name;
-  a.title = label('year', `<i class="vdot" style="--vcolor:${theme.color}"></i>${esc(a.name)}<span></span>`, () => focusEdition(a));
+  const name = esc(a.name);
+  a.badge = label('board-badge', `<strong>${name}</strong><span></span>`, () => focusEdition(a));
+  a.title = label('year', `${name}<span></span>`, () => focusEdition(a));
   if (!a.zone) {
     a.zone = make('div', 'zone');
+    a.zone.onpointerenter = () => a.badge.classList.add('over');
+    a.zone.onpointerleave = () => a.badge.classList.remove('over');
     a.zone.onclick = e => {
       if (moved) return;
       if (view.z < FAR && !small()) {
@@ -506,7 +464,7 @@ function mountArea(a, compact) {
       if (f) show(f);
     };
   }
-  a.zone.style.cssText = `left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px;--venue-ring:${theme.ring}`;
+  a.zone.style.cssText = `left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px`;
   world.append(a.zone);
   areas.push(a);
   if (compact) a.badge.hidden = true;
@@ -545,6 +503,7 @@ function counts() {
 // per edition, with an independent, bounded search overlay.
 const { boards: boardFiles, packs } = window.GALLERY_MAP;
 const brokenBoards = new Set();
+let searchAccent;
 const boardLevels = Object.keys(Object.values(boardFiles)[0][1]).map(Number);
 function boardLevel(z) {
   const target = 286 * z * devicePixelRatio;
@@ -619,7 +578,9 @@ function shade(a) {
   ctx.clearRect(0, 0, b.mask.width, b.mask.height);
   ctx.fillStyle = 'rgba(255,255,255,.9)';
   ctx.fillRect(0, 0, b.mask.width, b.mask.height);
-  ctx.strokeStyle = '#2559d6';
+  searchAccent ??= getComputedStyle(map).getPropertyValue('--accent').trim();
+  ctx.strokeStyle = searchAccent;
+  ctx.lineWidth = 2;
   for (const f of hits.length === 1 ? hits : a.figures) {
     if (!matches.has(f)) continue;
     const x = (f.x - a.x) * sx, y = (f.y - a.y) * sy;
@@ -760,11 +721,13 @@ function warmDestination({x, y, z}) {
   if (!listPanel.hidden || (!small() && z < FAR)) return;
   const l = -x / z, r = (innerWidth - x) / z, t = -y / z, b = (innerHeight - y) / z;
   const level = previewAt(z), seen = new Set();
+  const upcoming = world.classList.contains('overview') && !mounted.size && z < .44 ? [] : null;
   for (const a of areas) {
     if (a.x + a.w < l || a.x > r || a.y + a.h < t || a.y > b) continue;
     preparePacks(a);
     for (const f of a.figures) {
       if (f.x + CARD < l || f.x > r || f.y + f.H < t || f.y > b || f.el) continue;
+      upcoming?.push(f);
       const { pack } = f.block;
       if (seen.has(pack)) continue;
       seen.add(pack);
@@ -772,6 +735,14 @@ function warmDestination({x, y, z}) {
       loadLabels(a, f);
     }
   }
+  // Prepare one sheet of cards per animation frame behind the overview.
+  // The caller owns this queue, so interrupting a flight cancels the work.
+  if (!upcoming) return;
+  let next = 0;
+  return () => {
+    const stop = Math.min(upcoming.length, next + packs.count);
+    while (next < stop) mountCard(upcoming[next++], level);
+  };
 }
 
 const prototypeCard = make('button', 'card', '<span class="preview"></span><b></b><i></i>');
@@ -782,8 +753,7 @@ function mountCard(f, level) {
   f.preview = 0;
   b.firstChild.style.height = f.imgH + 'px';
   setPreview(f, level);
-  b.style.cssText = 'width:' + CARD + 'px;left:' + f.x + 'px;top:' + f.y + 'px;--tilt:' +
-    ((f.index * 37 % 17) / 8 - 1) * .7 + 'deg';
+  b.style.cssText = `width:${CARD}px;left:${f.x}px;top:${f.y}px`;
   b.onclick = () => { if (!moved) show(f); };
   f.cardVersion = -1;
   updateCard(f);
@@ -845,7 +815,9 @@ function draw() {
   const compact = small(), far = z < FAR;
   const preferBoards = inMotion && !flying && world.classList.contains('overview');
   const boards = !compact && (far || (preferBoards && z < .44));
-  const margin = boards ? 105 : compact ? 152 : 164;
+  // A flight into a board already preloads its target. Mount the visible
+  // cards first and fill the full overscan margin as the flight settles.
+  const margin = boards ? 105 : compact ? 152 : flying ? 48 : 164;
   // Retain the overscan margin. Between boundaries the compositor only
   // needs the common translation of the scene and its fixed-size labels.
   if (inMotion && lastPan && lastPan.z === z && lastPan.boards === boards &&
@@ -868,15 +840,21 @@ function draw() {
   if ($('#zoom-reset').textContent !== zoomText) $('#zoom-reset').textContent = zoomText;
 
   world.classList.toggle('overview', boards);
-  world.classList.toggle('dense', !boards && z < .48);
+  // Keep the fine outlines in screen pixels. While zooming, reuse the
+  // painted layer until the scale doubles or halves, then settle exactly.
+  if (boards && draw.lastScale !== z &&
+      (!inMotion || !draw.lastScale || z >= draw.lastScale * 2 || z <= draw.lastScale / 2)) {
+    world.style.setProperty('--unit', 1 / z + 'px');
+    draw.lastScale = z;
+  }
 
-  // Position top year axis pills & left venue axis headers in overview mode.
+  // Show each name once while the corresponding row and column labels are visible.
   const showAxes = boards && z < 0.14;
   const activeLaneTop = laneBoxes.get(venue)?.y || 0;
   // Keep the year buttons in the gap above a focused UIST or IMWUT row.
-  const tight = activeLaneTop > 0 && LANE_GAP * z < 68;
-  const sy = Y(activeLaneTop) - (tight ? 22 : 36);
-  const showYears = showAxes && sy > 96 && sy < innerHeight && (!tight || LANE_GAP * z >= 44);
+  const tight = activeLaneTop > 0 && LANE_GAP * z < 78;
+  const sy = Y(activeLaneTop) - (tight ? 22 : 40);
+  const showYears = showAxes && sy >= 94 && sy < innerHeight && (!tight || LANE_GAP * z >= 44);
   labels.classList.toggle('tight', tight);
   for (const ya of yearAxes) {
     const sx = X(ya.cx);
@@ -885,8 +863,8 @@ function draw() {
     if (on) ya.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
   }
   for (const va of venueAxes) {
-    const sx = X(va.x) - 18, sy = Y(va.midY);
-    const on = showAxes && sx > 16 && sx < innerWidth + 140 && sy > 56 && sy < innerHeight - 36;
+    const sx = X(va.x) - 22, sy = Y(va.midY);
+    const on = showAxes && sx >= 84 && sx <= innerWidth && sy > 90 && sy < innerHeight - 28;
     setHidden(va.el, !on);
     if (on) va.el.style.transform = `translate(${sx}px,${sy}px) translate(-100%,-50%)`;
   }
@@ -894,7 +872,7 @@ function draw() {
   generation++;
   for (const a of areas) {
     const on = a.x + a.w > left && a.x < right && a.y + a.h > top && a.y < bottom;
-    setHidden(a.badge, !on || !boards);
+    if (!on || !boards) setHidden(a.badge, true);
     setHidden(a.title, !on || boards);
     if (!on) {
       // A large board may decode to tens of MB. Keep the small fit image
@@ -906,11 +884,15 @@ function draw() {
       continue;
     }
     if (boards) {
-      const bw = Math.max(88, a.w * z);
-      a.badge.classList.toggle('narrow', bw < (matches ? 163 : 132));
-      a.badge.classList.toggle('short', showYears && bw < (matches ? 142 : 110));
-      a.badge.style.width = bw + 'px';
-      a.badge.style.transform = `translate(${X(a.x)}px,${Y(a.y) - (tight ? 2 : 6)}px) translateY(-100%)`;
+      const start = Math.max(10, X(a.x)), end = Math.min(innerWidth - 10, X(a.x + a.w));
+      const top = Y(a.y), width = end - start;
+      setHidden(a.badge, width < 72 || top < 86 || top > innerHeight);
+      if (!a.badge.hidden) {
+        a.badge.classList.toggle('indexed', !a.yearLabel.hidden && !a.venueLabel.hidden);
+        a.badge.classList.toggle('narrow', width < 158);
+        a.badge.style.width = width + 'px';
+        a.badge.style.transform = `translate(${start}px,${top}px) translateY(-100%)`;
+      }
       overview(a, a.venue === venue ? z : backdrop);
       continue;
     }
@@ -937,9 +919,11 @@ function draw() {
       }
     }
   }
-  // Let a quick reversal reuse the margin we just crossed. Drop it at
-  // rest, in overview, or when a paper is another viewport margin away.
+  // A quick reversal can reuse the same nodes, as can a flight into a
+  // known destination. A settled overview always drops its hidden cards.
+  const keepCards = boards && (flying || (zooming && z >= FAR / 2));
   for (const f of mounted) if (f.generation !== generation) {
+    if (keepCards) continue;
     if ((translating || zooming) && !boards && X(f.x + CARD) > -2 * margin && X(f.x) < innerWidth + 2 * margin &&
         Y(f.y + f.H) > -2 * margin && Y(f.y) < innerHeight + 2 * margin) continue;
     removeCard(f);
@@ -992,13 +976,14 @@ function fly(to, ms = 520) {
   if (!ms || matchMedia('(prefers-reduced-motion: reduce)').matches) { view = to; return draw(); }
   moving();
   flying = true;
-  warmDestination(to);
+  const prepareCards = warmDestination(to);
   const from = view, start = performance.now(), cx = innerWidth / 2, cy = innerHeight / 2, ratio = Math.log(to.z / from.z);
   const centre = v => [(cx - v.x) / v.z, (cy - v.y) / v.z], [ax, ay] = centre(from), [bx, by] = centre(to);
   const step = now => {
     const t = Math.min(1, Math.max(0, now - start) / ms), e = 1 - (1 - t) ** 4, z = from.z * Math.exp(ratio * e);
     const q = Math.abs(ratio) < .001 ? e : (1 / z - 1 / from.z) / (1 / to.z - 1 / from.z);
     view = t < 1 ? { z, x: cx - (ax + (bx - ax) * q) * z, y: cy - (ay + (by - ay) * q) * z } : to;
+    if (z < FAR && listPanel.hidden) prepareCards?.();
     if (t === 1) stopMotion();
     draw();
     if (t < 1) frame = requestAnimationFrame(step);
@@ -1244,7 +1229,7 @@ function setList(on) {
   listPanel.hidden = !on;
   map.hidden = $('#zoom').hidden = on;
   closeMenu();
-  $('#view').textContent = on ? 'Canvas' : 'List';
+  $('#view span').textContent = on ? 'Canvas' : 'List';
   $('#view').setAttribute('aria-pressed', on);
   if (on) list();
   else {

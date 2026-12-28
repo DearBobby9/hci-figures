@@ -10,7 +10,7 @@
 // Start the visible images alongside the scripts, one resolution per board.
 (() => {
   if (location.hash) return;
-  const hints = {"first":"chi2023","formats":[["half",100],["blocks",200],["hd",350]],"h":38129,"lanes":{"chi":{"first":"chi2023","h":21125,"sheets":["0c7ca036e8b0","e4948b1ba670","985702246068"],"w":41472},"imwut":{"first":"imwut2023","h":8701,"sheets":["8bd1856f87ff","890a12ca836e","2fe67cb3f8a5"],"w":41472},"uist":{"first":"uist2023","h":3303,"sheets":["e0a19c16c2a0","e62bcb1bb437","f66f12e39551"],"w":41472}},"levels":{"chi2023":{"11":"0ec8e0b123c6","14":"7cd62564f50d","19":"5218e4931791","24":"0d7a5ba080e9","32":"82e37b7c8655","48":"29ba2f68477f","7":"cd9d84a531b6","72":"f3687521c097"},"chi2024":{"11":"67200d41eb62","14":"f6a3da85d93e","19":"08f58fc927cc","24":"5c5a4f742a26","32":"6bd56a026544","48":"f9ccd29f9e89","7":"4dc9ff4824b9","72":"4c219bd03a41"},"chi2025":{"11":"90c52e6f2361","14":"b9f0516c9e06","19":"98eb8833a373","24":"81424832c28a","32":"3add4a2d6840","48":"c93e7c00c4ee","7":"5024932fdda6","72":"de2614a9504a"},"chi2026":{"11":"138e8e206cce","14":"6c83a8f2f823","19":"9cc6ba3cc143","24":"3d8ab713dece","32":"8b64c2e5186e","48":"3d15f4374dc7","7":"bbc3907d4282","72":"bf15334f2a38"},"imwut2023":{"11":"c158db6f10c9","14":"161f277583c0","19":"56c781aa23b4","24":"e9d3daa91d89","32":"f4ee3838dddc","48":"b8f7fed4837d","7":"067c4506b87c","72":"128f996b13d8"},"imwut2024":{"11":"1516c2146597","14":"9348a9177bef","19":"de3fd48c518c","24":"ecc8094e03d6","32":"352c39a5b9f1","48":"7fe048c28309","7":"8e62ce8331d2","72":"a906e0d81031"},"imwut2025":{"11":"7a4959adfa42","14":"a1d0a7d04ddc","19":"7f95cbd4cc46","24":"eb0655c10f0c","32":"2c0efbbed455","48":"02c76913008b","7":"10b1e4b3c86a","72":"5c0d57c2a594"},"imwut2026":{"11":"e1e71ff043b2","14":"9945290b2cd3","19":"29c0babb09fc","24":"2c0655dff25c","32":"c4cc52066743","48":"ef093075bfc6","7":"57aaf73d1568","72":"38b837cf2cd0"},"uist2023":{"11":"18c8517dbb44","14":"4dd47d3d36cc","19":"5712b9225e30","24":"2ae3564f0e76","32":"6ca6c92bc19e","48":"62dd8b4839c0","7":"dc6be3954d7e","72":"f1e8ce6f98f4"},"uist2024":{"11":"f4e95170f98b","14":"fda61d893a02","19":"f749f222a0d2","24":"abd884c1473a","32":"fabfae129a99","48":"96a27770b7ca","7":"94c7d98b8616","72":"d34a57ead97c"},"uist2025":{"11":"22af00d82835","14":"af992dcd2f78","19":"fc32d335315d","24":"70c713cea6c6","32":"9cb7ba0e5e66","48":"c233d6f027e9","7":"1369c8be0353","72":"52c31b747f0e"},"uist2026":{"11":"736c8409192b","14":"46801d92aa69","19":"ba3f2bc82c8c","24":"8a79d671f61e","32":"b8c41e398a36","48":"69d7a6b546d6","7":"65f33bddb925","72":"8398f8fe6d88"}},"version":"8e086344b108","w":41472};
+  const hints = {"first":"chi2023","formats":[["half",100],["blocks",200],["hd",350]],"h":38129,"lanes":{"chi":{"first":"chi2023","h":21125,"sheets":["0c7ca036e8b0","e4948b1ba670","985702246068"],"w":41472},"imwut":{"first":"imwut2023","h":8701,"sheets":["8bd1856f87ff","890a12ca836e","2fe67cb3f8a5"],"w":41472},"uist":{"first":"uist2023","h":3303,"sheets":["e0a19c16c2a0","e62bcb1bb437","f66f12e39551"],"w":41472}},"levels":{"chi2023":{"11":"52760b5c4af8","14":"2b409fb1b727","19":"a77c96443ac7","24":"f2b65a9b297c","32":"9b05148a13a9","48":"836392864a5b","7":"2ba307d26414","72":"1009e6575c7e"},"chi2024":{"11":"559af72fc489","14":"647259049ccb","19":"1a9fc2471322","24":"67be2b13578f","32":"4084b2a8a98e","48":"ed719116a0fa","7":"8112a8d82055","72":"84931464d47e"},"chi2025":{"11":"f005d5bb146c","14":"94172e55b748","19":"56836f2561e7","24":"705cd0727cda","32":"262587dfd37c","48":"1f2d7eda8a3c","7":"5fe9d6cc3b7a","72":"57fb2d84b180"},"chi2026":{"11":"4f49971dc5ea","14":"48503ffd89f7","19":"d1ad8280afdd","24":"9af6a5ddb350","32":"06d9b0ff521d","48":"a88aaf1b084b","7":"cdd06642500c","72":"f378b123c38a"},"imwut2023":{"11":"60a067de41d6","14":"c87b5bec80a5","19":"e301ea9bf053","24":"4c18b1758c0f","32":"6565cf86d6d7","48":"b84346ca4b03","7":"db57553bb3ee","72":"ea2e4a24c632"},"imwut2024":{"11":"c7ee76555f1b","14":"7ccab57ac0eb","19":"f04a005bee1f","24":"914ad313a7e1","32":"bf7677909cdf","48":"11370090e760","7":"85cdd4c9746c","72":"ce2c09e6a439"},"imwut2025":{"11":"d1de3e9d355a","14":"21cfbfd34995","19":"a68069a5589e","24":"ea73e681c0f7","32":"b5be810c3753","48":"e8bf60d79b9b","7":"793c42dede9c","72":"5d73f1214836"},"imwut2026":{"11":"7c5c9e4e3b8e","14":"139f8677ee25","19":"f0742ffc4995","24":"eb534e1038a0","32":"8ca718e27693","48":"42c68aed2514","7":"bb03592dd80b","72":"ad3ba8f5c8e0"},"uist2023":{"11":"ce59f9853645","14":"7935c467c2ad","19":"c5e735152863","24":"47e4cba74442","32":"550977df341e","48":"e1d2b9193a58","7":"87ff270a3f5a","72":"d06c17e38c50"},"uist2024":{"11":"1ae32d78284e","14":"25788f213ef9","19":"8e3048d1c7d9","24":"e88de775c510","32":"6d5c0b8d0c08","48":"1f933c111e1e","7":"2bb21596cf42","72":"5bdc6dc5aecf"},"uist2025":{"11":"a64d9d1118f7","14":"ca0344d2ba82","19":"49e7f886ca7b","24":"c1c57e25964c","32":"6bc5a8d4b959","48":"f744dbfe0716","7":"24ffe1c97b2c","72":"17b1d91a2279"},"uist2026":{"11":"40f86bd8c625","14":"e1c0ffa4b139","19":"75dd02fc165a","24":"b1fee0184a66","32":"3773aa138f21","48":"d21400f40243","7":"5c5486cf1342","72":"b5eebd1ba7bf"}},"version":"8e086344b108","w":41472};
   const { levels, lanes, formats, version } = hints;
   const venue = (new URLSearchParams(location.search).get('venue') || '').toLowerCase();
   const lane = Object.hasOwn(lanes, venue) ? lanes[venue] : null;
@@ -37,9 +37,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="style.css?v=8dfb6680">
-<script defer src="map.js?v=8dfb6680"></script>
-<script defer src="app.js?v=8dfb6680"></script>
+<link rel="stylesheet" href="style.css?v=d3516732">
+<script defer src="map.js?v=d3516732"></script>
+<script defer src="app.js?v=d3516732"></script>
 </head>
 <body>
 <main id="map" tabindex="0" aria-label="Figure canvas. Use the arrow keys to browse and Enter to open a figure.">
@@ -48,21 +48,28 @@
 <main id="list" aria-label="Figure list" hidden><div id="stream"></div></main>
 
 <header>
-  <button class="panel brand" id="about-open" aria-haspopup="dialog">HCI Figures</button>
-  <div class="panel" id="venues" role="group" aria-label="Venue">
+  <button class="brand" id="about-open" aria-haspopup="dialog" title="About HCI Figures">HCI Figures</button>
+  <div id="venues" role="group" aria-label="Venue">
     <button data-venue="" aria-pressed="true">All</button>
-    <button data-venue="CHI" aria-pressed="false"><i class="vdot" aria-hidden="true"></i>CHI</button>
-    <button data-venue="UIST" aria-pressed="false"><i class="vdot" aria-hidden="true"></i>UIST</button>
-    <button data-venue="IMWUT" aria-pressed="false"><i class="vdot" aria-hidden="true"></i>IMWUT</button>
+    <button data-venue="CHI" aria-pressed="false">CHI</button>
+    <button data-venue="UIST" aria-pressed="false">UIST</button>
+    <button data-venue="IMWUT" aria-pressed="false">IMWUT</button>
   </div>
-  <button class="panel" id="sessions" aria-expanded="false" aria-controls="menu">Sessions</button>
+  <!-- Lucide chevron-down, list and layout-grid. See LICENSE for icon notices. -->
+  <button id="sessions" aria-expanded="false" aria-controls="menu">Sessions
+    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
   <span class="spacer"></span>
-  <label class="panel search">
+  <label class="search">
     <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4 4"/></svg>
     <input id="q" placeholder="Search" aria-label="Search titles, authors, captions, sessions, issues, and DOIs" autocomplete="off" spellcheck="false" enterkeyhint="search">
     <span id="count" aria-live="polite"></span><kbd>/</kbd>
   </label>
-  <button class="panel" id="view" aria-pressed="false">List</button>
+  <button id="view" aria-pressed="false">
+    <svg class="list-icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M3 5h.01 M3 12h.01 M3 19h.01 M8 5h13 M8 12h13 M8 19h13"/></svg>
+    <svg class="canvas-icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+    <span>List</span>
+  </button>
 </header>
 <nav class="panel" id="menu" aria-label="Sessions and issues" hidden></nav>
 <button class="panel" id="retry" hidden>Couldn’t load paper details. Retry</button>
