@@ -47,7 +47,7 @@ See the [change log](CHANGELOG.md) and [citation for the gallery](CITATION.cff).
 
 ## Rights
 
-Every figure belongs to its authors and publisher. We collect them for non-commercial research and teaching, and each one links to its paper.
+Every figure belongs to its authors and publisher. We collect them for non-commercial research and teaching, and each one links to its paper. [Cover image credits](share-credits.txt).
 
 - **`images/cc/`**: follow the license listed for each figure in `figures.jsonl`. Some of these licenses exclude commercial use or changes.
 - **`images/no-open-license/`**: for reference only. Get permission from the rights holder before you reuse one of these figures.

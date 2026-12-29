@@ -45,6 +45,17 @@ function highlight(text) {
   return text.split(highlightPattern).map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join('');
 }
 
+// Only reviewed captions opt in to x_init and P_{t,retained} notation.
+// Leave underscores in identifiers, filenames and links alone.
+function captionHTML(f) {
+  if (!f.notes?.caption_subscripts) return highlight(f.caption);
+  return f.caption.split(/_(\{[^{}]+\}|[\p{L}\p{N}]+)/u).map((part, i) => {
+    if (!(i % 2)) return highlight(part);
+    const sub = part.startsWith('{') ? part.slice(1, -1) : part;
+    return '<sub>' + highlight(sub) + '</sub>';
+  }).join('');
+}
+
 // Initial geometry needs no paper titles, bylines or captions.
 for (const [slug, [names, rows]] of Object.entries(editions)) {
   const vName = slug.slice(0, -4).toUpperCase(), year = Number(slug.slice(-4)), where = `${vName} ${year}`;
@@ -219,7 +230,12 @@ function loadSearch() {
     script.remove();
     busy();
     if (indexed || loading) return;
-    if (data?.version !== version || data.rows?.length !== F.length) return loadData();
+    if (data?.version !== version || data.rows?.length !== F.length) {
+      // A speculative request on focus must not fetch the entire catalogue
+      // or put up an error if the visitor hasn't asked for a search.
+      if (searchPending) loadData();
+      return;
+    }
     for (let i = 0; i < F.length; i++) {
       const f = F[i];
       f.text = (f.where + ' ' + f.session + ' ' + f.doi + ' ' + f.id).toLowerCase()
@@ -282,6 +298,7 @@ function assignLabel(f, title, author, crop) {
   f.title = title;
   f.author = author;
   f.v = crop;
+  if (f === previewFigure) fillPreview(f);
   if (f.el) {
     f.cardVersion = -1;
     updateCard(f);
@@ -1199,13 +1216,59 @@ function filterPapers(words, filter = journalFilter(words)) {
 }
 
 let searchFrame = 0, searchPending = false;
+const results = $('#results'), firstHit = $('#first-hit'), allHits = $('#all-hits');
+let previewFigure = null, warmTimer;
+
+// A phone keyboard can cover the bottom controls and the first hit may be
+// many screens away. Preview it next to the input without moving the camera.
+function fillPreview(f) {
+  firstHit.querySelector('b').innerHTML = highlight(f.title);
+  const img = firstHit.querySelector('img');
+  const src = thumb(f, 's');
+  if (img.getAttribute('src') !== src || (img.complete && !img.naturalWidth)) {
+    img.hidden = true;
+    img.src = src;
+  } else img.hidden = !img.naturalWidth;
+}
+function searchPreview(open) {
+  if (!open && !results.classList.contains('suggest')) return;
+  results.classList.toggle('suggest', open);
+  previewFigure = open ? hits?.[0] : null;
+  firstHit.hidden = !previewFigure;
+  allHits.hidden = !previewFigure || hits.length < 2;
+  const single = !!previewFigure && hits.length === 1;
+  if (results.classList.contains('single') !== single) {
+    results.classList.toggle('single', single);
+    const next = $('#next-hit');
+    next.textContent = single ? 'Show on canvas' : '↓';
+    next.title = single ? 'Show on canvas' : 'Next match';
+    next.setAttribute('aria-label', next.title);
+  }
+  if (!previewFigure) return;
+  if (!allHits.hidden) allHits.textContent = `View all ${hits.length.toLocaleString('en-US')} matches`;
+  const f = previewFigure;
+  firstHit.querySelector('small').textContent = f.where;
+  if (f.title) fillPreview(f);
+  else {
+    firstHit.querySelector('img').hidden = true;
+    firstHit.querySelector('b').textContent = 'Show first match';
+    loadLabels(groups.find(g => g.slug === f.slug), f);
+  }
+}
+firstHit.querySelector('img').onload = e => { e.target.hidden = !previewFigure?.title; };
+firstHit.onclick = () => nextHit(1);
+allHits.onclick = () => {
+  setList(true);
+  listPanel.focus({ preventScroll: true });
+};
 function searchControls() {
   const on = !!query.value;
   $('.search').classList.toggle('active', on);
   $('#clear').hidden = !on;
-  $('#results').hidden = !terms().length;
+  results.hidden = !terms().length;
   const step = listPanel.hidden && !!hits?.length;
   $('#previous-hit').hidden = $('#next-hit').hidden = !step;
+  searchPreview(small() && !results.hidden && listPanel.hidden && current < 0 && document.activeElement === query);
 }
 function paintSearch() {
   if (searchFrame) cancelAnimationFrame(searchFrame);
@@ -1245,7 +1308,9 @@ function search(batch = false) {
     : t.length ? filterPapers(t, filter) : null;
   matches = hits ? new Set(hits) : null;
   searchControls();
-  $('#count').textContent = hits ? `${hits.length} of ${order.length}` : '';
+  const count = $('#count');
+  if (small() && hits && hits.length < 2) count.textContent = hits.length ? '1 match' : 'No matches';
+  else count.textContent = hits ? `${hits.length} of ${order.length}` : '';
   if (batch && listPanel.hidden && $('#menu').hidden) {
     if (!searchFrame) searchFrame = requestAnimationFrame(paintSearch);
   } else paintSearch();
@@ -1258,6 +1323,10 @@ function nextHit(step) {
     return;
   }
   if (!hits?.length) return;
+  if (small()) {
+    searchPreview(false);
+    query.blur();
+  }
   const previous = hits[current];
   current = current < 0 ? (step > 0 ? 0 : hits.length - 1) : (current + step + hits.length) % hits.length;
   const f = hits[current];
@@ -1337,7 +1406,7 @@ function makeRow(i) {
       el.querySelector('b').innerHTML = highlight(f.title);
       el.querySelector('i').innerHTML = highlight(f.authors.join(', '));
       const meta = [f.group.month && articleLabel(f), captionLabel(f)].filter(Boolean);
-      el.querySelector('p').innerHTML = (meta.length ? '<strong>' + esc(meta.join(' · ')) + ' · </strong>' : '') + highlight(f.caption);
+      el.querySelector('p').innerHTML = (meta.length ? '<strong>' + esc(meta.join(' · ')) + ' · </strong>' : '') + captionHTML(f);
     };
     if (f.authors) fill();
     else {
@@ -1463,6 +1532,7 @@ function scrollToEntry(i) {
 
 function setList(on) {
   waitForFigure();
+  pending = null;
   if (searchFrame) paintSearch();
   listPanel.hidden = !on;
   map.hidden = $('#zoom').hidden = on;
@@ -1662,7 +1732,7 @@ function show(f) {
   const note = captionLabel(f);
   $('#caption-label').hidden = !note;
   $('#caption-label').textContent = note ? note + ' · ' : '';
-  $('#f-caption').innerHTML = highlight(f.caption);
+  $('#f-caption').innerHTML = captionHTML(f);
   const fields = f.venue === 'IMWUT'
     ? [f.group.month + ' · Vol. ' + f.volume + ', Issue ' + f.group.issue, articleLabel(f),
        f.illustration + ' · p. ' + f.page, f.report]
@@ -1723,6 +1793,7 @@ $('#about-repo').href = REPO;
 
 $('#sessions').onclick = () => {
   if (searchFrame) paintSearch();
+  searchPreview(false);
   if (!$('#menu').hidden) return closeMenu();
   if (!listPanel.hidden || small() || view.z >= FAR) menuYear = readingArea()?.name || menuYear;
   menu();
@@ -1733,6 +1804,7 @@ $('#sessions').onclick = () => {
 };
 document.addEventListener('focusin', e => {
   if (!$('#menu').hidden && !e.target.closest('#menu, #sessions')) closeMenu();
+  if (results.classList.contains('suggest') && !e.target.closest('.search')) searchPreview(false);
 });
 $('#list').onclick = e => { closeMenu(); const b = e.target.closest('.row'); if (b) show(byKey(b.dataset.key)); };
 $('#view').onclick = () => setList($('#list').hidden);
@@ -1750,7 +1822,15 @@ $('#fit').onclick = () => {
   }
   else goHome(540);
 };
+query.onfocus = () => {
+  if (!small()) return;
+  searchControls();
+  // Let immediate pastes, exact paper lookups and brief taps skip prefetch.
+  if (!query.value && !navigator.connection?.saveData) warmTimer = setTimeout(loadSearch, 120);
+};
+query.onblur = () => clearTimeout(warmTimer);
 query.oninput = () => {
+  clearTimeout(warmTimer);
   waitForFigure();
   retry.hidden = true;
   pending = null;
@@ -1829,6 +1909,10 @@ map.addEventListener('wheel', e => {
 }, { passive: false });
 map.addEventListener('pointerdown', e => {
   if (e.button) return;
+  if (small()) {
+    query.blur();
+    searchPreview(false);
+  }
   cancelAnimationFrame(frame);
   if (inMotion) gesture();
   closeMenu();

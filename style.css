@@ -234,11 +234,33 @@ dialog h2 { margin: 0; font-size: 1.43rem; line-height: 1.35; text-wrap: balance
   #zoom #fit { padding: 0 6px; }
   .search, .search:focus-within, .search.active { grid-area: 2 / 1 / 3 / -1; justify-self: end;
     width: min(350px, 100% - var(--venue-width) - 8px); padding-inline: 10px; gap: 6px; }
-  .search input { font-size: 16px; }
+  .search input { font-size: 16px; padding-inline: 0; }
   .search.active { padding-right: 3px; gap: 0; }
   #results { position: fixed; right: 10px; bottom: 10px; height: 46px; padding: 3px; border-radius: 12px;
     border: 1px solid var(--rule); box-shadow: var(--shadow); background: var(--card); }
   #results button { color: var(--ink); height: 38px; }
+  #results.suggest {
+    top: 114px; bottom: auto; width: min(370px, 100% - 20px); height: auto;
+    display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; align-items: center; padding: 4px;
+  }
+  #results.suggest button { width: 100%; height: 44px; }
+  #results #first-hit {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px;
+    height: auto; min-height: 72px; text-align: left; font-size: 14px; line-height: 1.25;
+  }
+  #first-hit img { flex: none; object-fit: contain; }
+  #first-hit small { display: block; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
+  #first-hit b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; overflow-wrap: anywhere; font-weight: 620; }
+  #results #all-hits { font-size: 14px; text-align: left; padding-inline: 9px; }
+  #results.suggest #previous-hit { grid-column: 2; }
+  #results.suggest #next-hit { grid-column: 3; }
+  #results.single #previous-hit { display: none; }
+  #results.single #next-hit { grid-area: 2 / 2 / 3 / -1; width: auto; justify-self: end; padding: 0 10px; font-size: 14px; }
+  #results.single { grid-template-columns: 1fr auto auto; }
+  #results.suggest #count { grid-area: 1 / 1 / 2 / -1; font-size: 14px; line-height: 38px; padding-left: 9px; }
+  #results #first-hit:not([hidden]) ~ #count { grid-area: 2 / 1; }
+  #results #all-hits:not([hidden]) ~ #count { position: absolute; clip-path: inset(50%); }
   /* Use the full caption area for a single larger title at phone overview scale. */
   .compact-cards .card i { display: none; }
   .compact-cards .card b { display: block; font-size: 32px; line-height: 55px; height: 55px; white-space: nowrap; text-overflow: ellipsis; }
@@ -262,8 +284,8 @@ dialog h2 { margin: 0; font-size: 1.43rem; line-height: 1.35; text-wrap: balance
   #count { font-size: 11px; }
 }
 @media (max-width: 410px) {
-  header { --venue-width: min(218px, 100% - 138px); }
-  #venues button { padding-inline: 5px; }
+  header { --venue-width: min(204px, 100% - 138px); }
+  #venues button { padding-inline: 4px; }
   .search svg { display: none; }
   .search, .search:focus-within, .search.active { gap: 0; }
   .search input { width: 100%; min-height: 0; }

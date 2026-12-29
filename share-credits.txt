@@ -1,0 +1,49 @@
+Gallery cards. Paper figures resized and rotated. Some cards are cropped at the edges of the cover.
+
+Estimating the Effects of Encumbrance and Walking on Mixed Reality Interaction
+Tinghui Li, Eduardo Velloso, Anusha Withana, Zhanna Sarsenbayeva
+CHI 2025, Figure 1
+https://doi.org/10.1145/3706598.3713492
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+Cardinal Pressure Pulses Rendered by a Wristband Can Elicit Phantom Directional Cues
+Adam Kadmani, Jan Ulrich Bartels, Natalia Sanchez-Tamayo, Walter Gasparetto, Katherine J. Kuchenbecker
+UIST 2026, Figure 1
+https://doi.org/10.1145/3830398.3830603
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+Do It Fast, Forget It Fast: How Timing and Limb Visualizations Affect First-Person Augmented Reality Instructions
+Clara Sayffaerth, Ehbal Ablimit, Annika Köhler, Jonas Wombacher, Albrecht Schmidt, Florian Müller
+CHI 2026, Figure 1
+https://doi.org/10.1145/3772318.3791471
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+Granular I/O: Enabling Bi-directional Malleable Interaction for Actuated TUIs with Magnetic Particles
+Chi Wang, Clara Cui, Alan Pham, Justice T. Andersen, Tucker Rae-Grant, Ken Nakagaki
+UIST 2026, Figure 1
+https://doi.org/10.1145/3830398.3830589
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+AquaTag: An Open-Source Wearable Platform Enabling Flexible Sensor Placement for Aquatic Sensing
+Zhenghao Li, Runze Liu, Taiting Lu, Kaiyuan Lin, Yuxin Tian, Yijie Li, Hsueh-Hung Cheng, Akshit Kartik, Yincheng Jin, Mahanth Gowda
+IMWUT 2026, Figure 1
+https://doi.org/10.1145/3831639
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+StringTouch: A Non-occlusive 3DoF Haptic Interface Using String Structures for Modulating Finger Sensations
+YoungIn Kim, Jisu Yim, Yohan Yun, Donghyeon Ko, Geehyuk Lee
+UIST 2025, Figure 1
+https://doi.org/10.1145/3746059.3747658
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+From Copy/Paste to Copying Pastes: Supporting Replication in an Online Digital Fabrication Community
+Blair Subbaraman, Nadya Peek
+CHI 2026, Figure 1
+https://doi.org/10.1145/3772318.3791321
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+XR-penter: Material-Aware and In Situ Design of Scrap Wood Assemblies
+Ramya Iyer, Mustafa Doga Dogan, Maria Larsson, Takeo Igarashi
+CHI 2025, Figure 1
+https://doi.org/10.1145/3706598.3713331
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
