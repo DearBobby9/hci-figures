@@ -8,7 +8,7 @@ We use Figure 1 on any page, at any width. When there is no Figure 1, we use the
 
 Select a year to zoom in, or choose **List** for larger text. Use the arrow keys to move between papers and Enter to open one. **Full image** opens the illustration in a new tab. **Copy link** shares the figure with its caption and paper details.
 
-The gallery follows your system appearance. Use the control next to **Star the repo** to switch between **System**, **Light**, and **Dark**. The figures keep their original colors.
+The gallery follows your system appearance by default. Click the sun or moon next to **Star the repo** to switch modes. Your browser remembers the choice. To follow the system again, open **HCI Figures** and check **Use system appearance**. The figures keep their original colors.
 
 ## Find a paper
 

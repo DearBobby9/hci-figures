@@ -27,26 +27,37 @@
     root.dataset.theme = mode;
     root.dataset.appearance = preference;
     bar.content = mode === 'dark' ? '#191a1d' : '#f6f6f4';
-    const picker = document.getElementById('appearance');
-    if (picker) {
-      picker.value = preference;
-      picker.title = 'Appearance: ' + picker.selectedOptions[0].text;
+    const toggle = document.getElementById('appearance');
+    if (toggle) {
+      toggle.setAttribute('aria-checked', String(mode === 'dark'));
+      toggle.title = mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
     }
+    const follow = document.getElementById('follow-system');
+    if (follow) follow.checked = preference === 'system';
     if (changed) document.dispatchEvent(new Event('gallerythemechange'));
+  }
+  function choose(value) {
+    apply(value);
+    try {
+      if (preference === 'system') localStorage.removeItem(key);
+      else localStorage.setItem(key, preference);
+    } catch { /* Private browsing may allow only a per-page choice. */ }
   }
   apply(read());
   system.addEventListener('change', () => apply(preference));
   addEventListener('storage', e => { if (!e.key || e.key === key) apply(read()); });
   addEventListener('pageshow', e => { if (e.persisted) apply(read()); });
   document.addEventListener('DOMContentLoaded', () => {
-    const picker = document.getElementById('appearance');
     apply(preference);
-    picker.addEventListener('change', () => {
-      apply(picker.value);
-      try {
-        if (preference === 'system') localStorage.removeItem(key);
-        else localStorage.setItem(key, preference);
-      } catch { /* Private browsing may allow only a per-page choice. */ }
+    const toggle = document.getElementById('appearance');
+    // A click on the already keyboard-focused button may retain :focus-visible.
+    toggle.addEventListener('pointerdown', () => toggle.classList.add('pointer'));
+    for (const type of ['keydown', 'blur']) toggle.addEventListener(type, () => toggle.classList.remove('pointer'));
+    toggle.addEventListener('click', () => {
+      choose(root.dataset.theme === 'dark' ? 'light' : 'dark');
+    });
+    document.getElementById('follow-system')?.addEventListener('change', e => {
+      choose(e.target.checked ? 'system' : root.dataset.theme);
     });
   });
 })();
@@ -78,14 +89,78 @@
     min-width: 36px; color: inherit; text-decoration: none;
   }
   .gallery-tools a { gap: 7px; padding: 0 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
-  .appearance { position: relative; order: 2; }
-  .appearance select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
-  .gallery-tools a:hover, .appearance:hover { background: var(--hover); }
-  .appearance:focus-within, .gallery-tools a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .gallery-tools a:hover { background: var(--hover); }
+  .gallery-tools a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .gallery-tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .gallery-tools a:hover svg { fill: var(--selected); stroke: var(--selected); }
-  .appearance svg { display: none; }
-  [data-appearance="system"] .system-icon, [data-appearance="light"] .light-icon, [data-appearance="dark"] .dark-icon { display: block; }
+
+  /* One progress value keeps the moving lens, eclipse and glyphs in sync on reversal. */
+  @property --night {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+  }
+  #appearance {
+    --night: 0;
+    --day: calc(1 - var(--night));
+    --sun: clamp(0, 1 - var(--night) * 2.5, 1);
+    --moon: clamp(0, 1 - var(--day) * 2.5, 1);
+    --width: 64px;
+    order: 2; padding: 0 5px; border: 0; outline: none; background: none; box-shadow: none;
+    cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  [data-theme="dark"] #appearance { --night: 1; }
+  .sky {
+    position: relative; width: var(--width); aspect-ratio: 2.25; border-radius: 100px; isolation: isolate;
+    background: linear-gradient(145deg, #d0ccc6, #f4f0ea 52%, #ddd9d3);
+    box-shadow: inset 0 1px 2px rgb(49 42 35 / .16), inset 0 -1px 1px rgb(78 68 58 / .08);
+    pointer-events: none;
+  }
+  .sky::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; opacity: var(--night);
+    background: linear-gradient(150deg, #53504f, #171719 57%, #454345);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / .45), inset 0 -1px 1px rgb(255 255 255 / .13);
+  }
+  #appearance:focus-visible:not(.pointer) .sky { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sky > svg, .slider { position: absolute; width: calc(50% - 2px); top: 2px; bottom: 2px; left: 2px; }
+  .sky > svg { height: calc(100% - 4px); padding: 4px; }
+  .sky .sun-outline { color: #eee9e2; opacity: calc(.82 * var(--moon)); }
+  .sky .moon-outline { left: 50%; color: #4c4741; opacity: calc(.85 * var(--sun)); }
+  .slider {
+    display: grid; place-items: center; border-radius: inherit; isolation: isolate;
+    transform: translateX(calc(100% * var(--night)));
+    background: linear-gradient(160deg, rgb(255 255 255 / .8), rgb(255 255 255 / .14) 56%, rgb(255 248 238 / .55));
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .86), inset 0 -2px 3px rgb(102 78 56 / .12),
+                0 1px 4px rgb(45 39 35 / .32);
+  }
+  .slider::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; opacity: var(--night);
+    background: linear-gradient(153deg, #676364, #393839 58%, #78716d);
+    box-shadow: inset 0 1px 1px rgb(255 255 255 / .72), inset 0 -1px 1px rgb(255 246 230 / .52),
+                0 1px 4px rgb(0 0 0 / .5);
+  }
+  .slider svg { width: 77%; height: 77%; overflow: visible; stroke-width: 2; }
+  .slider use { transform-origin: 12px 12px; }
+  .slider .sun { color: #393634; opacity: var(--sun); transform: rotate(calc(65deg * var(--night))) scale(calc(.7 + .3 * var(--sun))); }
+  .slider .moon { color: #fffaf2; opacity: var(--moon); transform: rotate(calc(-50deg * var(--day))) scale(calc(.7 + .3 * var(--moon))); }
+  .slider .eclipse {
+    opacity: clamp(0, min(var(--day), var(--night)) * 5 - 1.5, 1);
+    stroke: #fff2d7; stroke-width: 1.6; fill: #403d3c; filter: drop-shadow(0 0 2px #ffe2a0);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #appearance { transition: --night .44s cubic-bezier(.4, 0, .2, 1); }
+    html, body, .gallery-tools { transition: background-color .28s, color 0s .09s, border-color .28s; }
+  }
+  @media (max-width: 560px), (min-width: 901px) and (max-width: 998px) {
+    #appearance { --width: 50px; padding-inline: 2px; }
+    .sky > svg { padding: 2px; }
+  }
+  @media (max-width: 389px) {
+    #appearance { --width: 46px; padding-inline: 0; }
+  }
+  @media (forced-colors: active) {
+    .sky, .slider { outline: 1px solid ButtonText; }
+  }
 </style>
 <noscript><style>.appearance, .gallery-tools::after { display: none; }</style></noscript>
 <style>
@@ -119,16 +194,23 @@ h2 span { margin-left: 6px }
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.7 2.93 5.97 6.6.95-4.77 4.66 1.13 6.56L12 17.75l-5.89 3.09 1.13-6.56-4.77-4.66 6.6-.95Z"/></svg>
     <span>Star the repo</span>
   </a>
-  <label class="appearance">
-    <svg class="system-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" stroke="none" d="M12 3v18a9 9 0 0 1 0-18"/></svg>
-    <svg class="light-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5V4m0 16v2.5M1.5 12H4m16 0h2.5M4.6 4.6l1.8 1.8m11.2 11.2 1.8 1.8m-14.8 0 1.8-1.8M17.6 6.4l1.8-1.8"/></svg>
-    <svg class="dark-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14.6A9.3 9.3 0 0 1 9.4 3.2a9.1 9.1 0 1 0 11.4 11.4Z"/></svg>
-    <select id="appearance" aria-label="Appearance">
-      <option value="system">System</option>
-      <option value="light">Light</option>
-      <option value="dark">Dark</option>
-    </select>
-  </label>
+  <button type="button" class="appearance" id="appearance" role="switch" aria-label="Dark mode" aria-checked="false">
+    <span class="sky" aria-hidden="true">
+      <svg class="sun-outline" viewBox="0 0 24 24">
+        <g id="day-symbol"><circle cx="12" cy="12" r="4.6"/><path d="M12 1.5V4m0 16v2.5M1.5 12H4m16 0h2.5M4.6 4.6l1.8 1.8m11.2 11.2 1.8 1.8M17.6 6.4l1.8-1.8M4.6 19.4l1.8-1.8"/></g>
+      </svg>
+      <svg class="moon-outline" viewBox="0 0 24 24">
+        <path id="night-symbol" d="M21 14.3A9.3 9.3 0 0 1 9.7 3a9.2 9.2 0 1 0 11.3 11.3Z"/>
+      </svg>
+      <span class="slider">
+        <svg viewBox="0 0 24 24">
+          <use class="sun" href="#day-symbol" fill="currentColor"/>
+          <circle class="eclipse" cx="12" cy="12" r="7.8"/>
+          <use class="moon" href="#night-symbol" fill="currentColor"/>
+        </svg>
+      </span>
+    </span>
+  </button>
 </div>
 </div>
 <h1>Papers without illustrations</h1>

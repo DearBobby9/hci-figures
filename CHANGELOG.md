@@ -2,7 +2,7 @@
 
 ## 2026-12-31
 
-- The gallery follows your system appearance and remembers a light or dark override. Both pages link directly to the repository.
+- The gallery follows your system appearance. A single click on the sun and moon switch changes modes. Both pages remember your choice and link directly to the repository.
 - Select the match count to open the results in a list. Paper titles stay readable as you zoom in on a phone.
 - Use **Copy link** to share a figure. If you opened it from the gallery, the browser’s Back button returns to your search or list.
 
