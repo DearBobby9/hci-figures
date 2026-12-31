@@ -1,7 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const catalogue = window.GALLERY_MAP;
-const { papers: PAPERS = 0, contact: CONTACT = '', repository: REPO, editions = {}, version, prefixes,
+const { papers: PAPERS = 0, contact: CONTACT = '', editions = {}, version, prefixes,
         partSize, rights, labelCount, articles, programs = {}, boards: boardFiles, packs } = catalogue || {};
 const CARD = 300, GAP = 16, CLUSTER = 3 * CARD + 2 * GAP;
 const YEAR_HEAD = 150, SESSION_HEAD = 64, SESSION_GAP = 80, PAD = 70;
@@ -595,7 +595,20 @@ function counts() {
 // Desktop positions are fixed at build time. Composite a single decoded WebP
 // per edition, with an independent, bounded search overlay.
 const brokenBoards = new Set();
-let searchAccent;
+let boardPalette;
+function palette() {
+  const css = getComputedStyle(map);
+  const color = name => css.getPropertyValue('--' + name).trim();
+  return { dark: document.documentElement.dataset.theme === 'dark',
+    card: color('card'), veil: color('veil'), accent: color('accent') };
+}
+document.addEventListener('gallerythemechange', () => {
+  boardPalette = palette();
+  for (const a of areas) if (a.board) {
+    a.board.version = -1;
+    shade(a);
+  }
+});
 const boardLevels = boardFiles ? Object.keys(Object.values(boardFiles)[0][1]).map(Number) : [];
 function boardLevel(z, focused = false) {
   const target = 286 * z * devicePixelRatio;
@@ -608,7 +621,7 @@ function boardLevel(z, focused = false) {
 function showBoard(a, picture, pixels) {
   a.zone.replaceChildren(picture);
   a.zone.classList.remove('no-hits');
-  a.board = { picture, pixels, version: 0 };
+  a.board = { picture, pixels, version: -1 };
   if (pixels <= 24 && (!a.cover || pixels < a.cover.pixels)) a.cover = { picture, pixels };
   shade(a);
 }
@@ -656,7 +669,8 @@ function shade(a) {
   b.version = key;
   const empty = !!matches && a.count === 0;
   a.zone.classList.toggle('no-hits', empty);
-  if (!matches || empty) {
+  const colors = boardPalette ??= palette();
+  if ((!matches && !colors.dark) || empty) {
     b.mask?.remove();
     b.mask = null;
     return;
@@ -671,16 +685,20 @@ function shade(a) {
   }
   const ctx = b.mask.getContext('2d'), sx = b.mask.width / a.w, sy = b.mask.height / a.h;
   ctx.clearRect(0, 0, b.mask.width, b.mask.height);
-  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  ctx.fillStyle = matches ? colors.veil : colors.card;
   ctx.fillRect(0, 0, b.mask.width, b.mask.height);
-  searchAccent ??= getComputedStyle(map).getPropertyValue('--accent').trim();
-  ctx.strokeStyle = searchAccent;
+  ctx.strokeStyle = colors.accent;
   ctx.lineWidth = 2;
-  for (const f of hits.length === 1 ? hits : a.figures) {
-    if (!matches.has(f)) continue;
+  for (const f of hits?.length === 1 ? hits : a.figures) {
+    if (matches && !matches.has(f)) continue;
     const x = (f.x - a.x) * sx, y = (f.y - a.y) * sy;
-    ctx.clearRect(x, y, CARD * sx, f.H * sy);
-    ctx.strokeRect(x, y, CARD * sx, f.H * sy);
+    // At a distance the WebP contains white gutters around each illustration.
+    // Uncover only its art, plus the printed title in the two closest tiers.
+    if (colors.dark) {
+      const height = f.imgH + (b.pixels >= 48 ? 43 : 0);
+      ctx.clearRect(x + 7 * sx, y + 7 * sy, (CARD - 14) * sx, height * sy);
+    } else ctx.clearRect(x, y, CARD * sx, f.H * sy);
+    if (matches) ctx.strokeRect(x, y, CARD * sx, f.H * sy);
   }
 }
 
@@ -966,7 +984,12 @@ function draw() {
   if ($('#zoom-reset').textContent !== zoomText) $('#zoom-reset').textContent = zoomText;
 
   world.classList.toggle('overview', boards);
-  world.classList.toggle('compact-cards', small() && z < .6);
+  world.classList.toggle('compact-cards', compact && z < .6);
+  world.classList.toggle('title-only', compact && z >= .6 && z < .95);
+  if (compact && !translating) {
+    // Reserve 55 world pixels for one or two lines before adding the author.
+    world.style.setProperty('--title-size', Math.min(44, Math.max(13, 13 / z)) + 'px');
+  }
   // Keep the fine outlines in screen pixels. While zooming, reuse the
   // painted layer until the scale doubles or halves, then settle exactly.
   if (boards && draw.lastScale !== z &&
@@ -1236,6 +1259,7 @@ function searchPreview(open) {
   previewFigure = open ? hits?.[0] : null;
   firstHit.hidden = !previewFigure;
   allHits.hidden = !previewFigure || hits.length < 2;
+  updateCount();
   const single = !!previewFigure && hits.length === 1;
   if (results.classList.contains('single') !== single) {
     results.classList.toggle('single', single);
@@ -1261,6 +1285,27 @@ allHits.onclick = () => {
   setList(true);
   listPanel.focus({ preventScroll: true });
 };
+const matchButton = make('button', 'match-count');
+matchButton.setAttribute('aria-controls', 'list');
+matchButton.onclick = allHits.onclick;
+function updateCount() {
+  const count = $('#count');
+  if (!hits?.length) {
+    count.textContent = searchPending ? 'Loading…' : hits ? 'No matches' : '';
+    return;
+  }
+  const n = hits.length.toLocaleString('en-US');
+  const total = hits.length === 1 ? '1 match' : n + ' matches';
+  if (!listPanel.hidden || results.classList.contains('suggest')) {
+    count.textContent = total;
+    return;
+  }
+  const position = current < 0 ? total : (current + 1).toLocaleString('en-US') + ' / ' + n;
+  matchButton.textContent = position;
+  matchButton.title = 'View ' + total + ' in List';
+  matchButton.setAttribute('aria-label', position + ', open results in List');
+  if (!matchButton.isConnected) count.replaceChildren(matchButton);
+}
 function searchControls() {
   const on = !!query.value;
   $('.search').classList.toggle('active', on);
@@ -1268,7 +1313,9 @@ function searchControls() {
   results.hidden = !terms().length;
   const step = listPanel.hidden && !!hits?.length;
   $('#previous-hit').hidden = $('#next-hit').hidden = !step;
-  searchPreview(small() && !results.hidden && listPanel.hidden && current < 0 && document.activeElement === query);
+  const suggest = small() && !results.hidden && listPanel.hidden && current < 0 && document.activeElement === query;
+  if (suggest || results.classList.contains('suggest')) searchPreview(suggest);
+  else updateCount();
 }
 function paintSearch() {
   if (searchFrame) cancelAnimationFrame(searchFrame);
@@ -1297,7 +1344,6 @@ function search(batch = false) {
     hits = matches = null;
     highlightPattern = null;
     searchControls();
-    $('#count').textContent = 'Loading…';
     loadSearch();
     if (!searchFrame) searchFrame = requestAnimationFrame(paintSearch);
     return;
@@ -1308,9 +1354,6 @@ function search(batch = false) {
     : t.length ? filterPapers(t, filter) : null;
   matches = hits ? new Set(hits) : null;
   searchControls();
-  const count = $('#count');
-  if (small() && hits && hits.length < 2) count.textContent = hits.length ? '1 match' : 'No matches';
-  else count.textContent = hits ? `${hits.length} of ${order.length}` : '';
   if (batch && listPanel.hidden && $('#menu').hidden) {
     if (!searchFrame) searchFrame = requestAnimationFrame(paintSearch);
   } else paintSearch();
@@ -1333,7 +1376,7 @@ function nextHit(step) {
   if (!f.authors) loadPart(f, () => {});
   if (previous?.el) updateCard(previous);
   if (f.el) updateCard(f);
-  $('#count').textContent = `${current + 1} of ${hits.length}`;
+  updateCount();
   fly(fitBox(cardBox(f), small() ? .95 : 1.25), 700);
 }
 
@@ -1539,6 +1582,8 @@ function setList(on) {
   searchControls();
   closeMenu();
   $('#view span').textContent = on ? 'Canvas' : 'List';
+  $('#view').title = on ? 'Canvas' : 'List';
+  $('#view').setAttribute('aria-label', $('#view').title);
   $('#view').setAttribute('aria-pressed', on);
   if (on) { list(); browseLabel(); }
   else {
@@ -1715,6 +1760,37 @@ $('#image-retry').onclick = () => showImage(active, true);
 
 const dialog = $('#figure');
 let openedFrom;
+const copyLink = $('#copy-link'), manualLink = $('#manual-link');
+let copyTimeout;
+function clearCopyStatus() {
+  clearTimeout(copyTimeout);
+  copyLink.classList.remove('copied');
+  copyLink.querySelector('span').textContent = 'Copy link';
+  $('#copy-status').textContent = '';
+  manualLink.hidden = true;
+}
+copyLink.onclick = async () => {
+  const figure = active;
+  const link = new URL('#' + figure.key, $('link[rel="canonical"]').href).href;
+  clearCopyStatus();
+  try {
+    await navigator.clipboard.writeText(link);
+  } catch {
+    if (active !== figure || !dialog.open) return;
+    manualLink.hidden = false;
+    const input = manualLink.querySelector('input');
+    input.value = link;
+    input.focus();
+    input.select();
+    return;
+  }
+  if (active !== figure || !dialog.open) return;
+  copyLink.classList.add('copied');
+  copyLink.querySelector('span').textContent = 'Copied';
+  $('#copy-status').textContent = 'Link copied';
+  copyTimeout = setTimeout(clearCopyStatus, 2000);
+};
+
 function show(f) {
   if (!f.authors) {
     waitForFigure(f);
@@ -1723,8 +1799,10 @@ function show(f) {
   }
   waitForFigure();
   retry.hidden = true;
-  if (!dialog.open) openedFrom = f;
+  const opening = !dialog.open;
+  if (opening) openedFrom = f;
   active = f;
+  clearCopyStatus();
   showImage(f);
   $('#f-title').innerHTML = highlight(f.title);
   $('#f-authors').innerHTML = highlight(f.authors.join(', '));
@@ -1757,7 +1835,13 @@ function show(f) {
     dialog.focus({ preventScroll: true });
   } else if (fromSimilar) dialog.focus({ preventScroll: true });
   dialog.scrollTop = 0;
-  history.replaceState(null, '', '#' + f.key);
+  // Keep a single entry for the entire viewer, including next/previous and
+  // similar figures. An inbound link already has its own history entry.
+  if (opening && !byKey(location.hash.slice(1))) {
+    history.pushState({ galleryViewer: true }, '', '#' + f.key);
+  } else if (location.hash !== '#' + f.key) {
+    history.replaceState(history.state, '', '#' + f.key);
+  }
 }
 
 /** Steps through search results when there are any, otherwise through the canvas order. */
@@ -1767,10 +1851,13 @@ function step(d) {
 }
 
 dialog.onclose = () => {
+  if (dialog.open) return;
   waitForFigure();
+  clearCopyStatus();
   retry.hidden = true;
   document.body.append(notice);
-  history.replaceState(null, '', location.pathname + location.search);
+  if (history.state?.galleryViewer) history.back();
+  else if (byKey(location.hash.slice(1))) history.replaceState(null, '', location.pathname + location.search);
   const target = order.includes(active) && (!matches || matches.has(active)) ? active : openedFrom;
   if (listPanel.hidden) {
     if (order.includes(target)) reveal(target);
@@ -1781,13 +1868,15 @@ for (const d of document.querySelectorAll('dialog')) d.onclick = e => { if (e.ta
 $('#prev').onclick = () => step(-1);
 $('#next').onclick = () => step(1);
 $('#close').onclick = () => $('#figure').close();
-$('#about-open').onclick = () => $('#about').showModal();
+$('#about-open').onclick = () => {
+  $('#about').showModal();
+  $('.about-content').scrollTop = 0;
+};
 $('#about-close').onclick = () => $('#about').close();
 const years = F.map(f => f.year);
 const venues = new Intl.ListFormat('en-US').format(venueOrder);
 $('#about-count').textContent = `${venues} ${Math.min(...years)}–${Math.max(...years)} · One illustration each from ${F.length.toLocaleString('en-US')} of ${PAPERS.toLocaleString('en-US')} papers.`;
 $('#about-contact').innerHTML = `To have a figure removed, write to <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>. We take it down within 72 hours.`;
-$('#about-repo').href = REPO;
 
 /* ---------- Controls ---------- */
 
@@ -1882,6 +1971,7 @@ $('#q').onkeydown = e => {
 addEventListener('keydown', e => {
   if (!document.documentElement.hasAttribute('data-ready')) return;
   if ($('#figure').open) {
+    if (e.target.matches('input') || e.altKey || e.metaKey || e.ctrlKey) return;
     if (e.key === 'ArrowRight') step(1);
     if (e.key === 'ArrowLeft') step(-1);
   } else if (e.key === 'Escape' && !$('#menu').hidden) {
@@ -2012,4 +2102,14 @@ if (articles && groups.length && boardLevels.length) {
   if (linked) show(linked);
   document.documentElement.setAttribute('data-ready', '');
 }
-addEventListener('hashchange', () => { const f = byKey(location.hash.slice(1)); if (f) show(f); });
+function readFigureLocation() {
+  const f = byKey(location.hash.slice(1));
+  if (f) {
+    if (wanted !== f && (!dialog.open || active !== f)) show(f);
+  } else {
+    waitForFigure();
+    if (dialog.open) dialog.close();
+  }
+}
+addEventListener('popstate', readFigureLocation);
+addEventListener('hashchange', readFigureLocation);

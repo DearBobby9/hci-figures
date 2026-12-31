@@ -22,6 +22,88 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-light.png" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-dark.png" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://dearbobby9.github.io/hci-figures/">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f6f4">
+<script>
+// Resolve the preference before the first paint, including on shared links.
+(() => {
+  const key = 'hci-figures.appearance';
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const root = document.documentElement;
+  const bar = document.querySelector('meta[name="theme-color"]');
+  let preference = 'system';
+  function read() {
+    try { return localStorage.getItem(key); } catch { return preference; }
+  }
+  function apply(value) {
+    preference = value === 'light' || value === 'dark' ? value : 'system';
+    const mode = preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
+    const changed = root.dataset.theme !== mode;
+    root.dataset.theme = mode;
+    root.dataset.appearance = preference;
+    bar.content = mode === 'dark' ? '#191a1d' : '#f6f6f4';
+    const picker = document.getElementById('appearance');
+    if (picker) {
+      picker.value = preference;
+      picker.title = 'Appearance: ' + picker.selectedOptions[0].text;
+    }
+    if (changed) document.dispatchEvent(new Event('gallerythemechange'));
+  }
+  apply(read());
+  system.addEventListener('change', () => apply(preference));
+  addEventListener('storage', e => { if (!e.key || e.key === key) apply(read()); });
+  addEventListener('pageshow', e => { if (e.persisted) apply(read()); });
+  document.addEventListener('DOMContentLoaded', () => {
+    const picker = document.getElementById('appearance');
+    apply(preference);
+    picker.addEventListener('change', () => {
+      apply(picker.value);
+      try {
+        if (preference === 'system') localStorage.removeItem(key);
+        else localStorage.setItem(key, preference);
+      } catch { /* Private browsing may allow only a per-page choice. */ }
+    });
+  });
+})();
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f6f4; --dot: #dcdcd8; --card: #fff; --ink: #20211f; --muted: #656661;
+    --rule: #dedfda; --hover: #eeefeb; --accent: #1d56bb; --link: #1d56bb; --mark: #ffe7a8;
+    --selected: #20211f; --on-selected: #fff;
+    --shadow: 0 1px 3px rgb(26 27 24 / .05), 0 4px 14px rgb(26 27 24 / .04);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #191a1d; --dot: #38393c; --card: #252629; --ink: #fafaf7; --muted: #b7b9bc;
+    --rule: #414247; --hover: #36383d; --accent: #c6f566; --link: #afc9ff; --mark: #495d26;
+    --selected: #c6f566; --on-selected: #191a1d;
+    --shadow: 0 1px 3px rgb(0 0 0 / .18), 0 4px 14px rgb(0 0 0 / .12);
+  }
+  html { background: var(--bg); color: var(--ink); }
+  .gallery-tools {
+    display: flex; align-items: center; height: 44px; padding: 3px;
+    border: 1px solid var(--rule); border-radius: 12px; background: var(--card);
+    box-shadow: var(--shadow); color: var(--ink);
+  }
+  .gallery-tools::after { content: ''; order: 1; height: 18px; margin: 0 3px; border-left: 1px solid var(--rule); }
+  .gallery-tools a, .appearance {
+    display: flex; align-items: center; justify-content: center; border-radius: 8px; height: 100%;
+    min-width: 36px; color: inherit; text-decoration: none;
+  }
+  .gallery-tools a { gap: 7px; padding: 0 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .appearance { position: relative; order: 2; }
+  .appearance select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+  .gallery-tools a:hover, .appearance:hover { background: var(--hover); }
+  .appearance:focus-within, .gallery-tools a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .gallery-tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .gallery-tools a:hover svg { fill: var(--selected); stroke: var(--selected); }
+  .appearance svg { display: none; }
+  [data-appearance="system"] .system-icon, [data-appearance="light"] .light-icon, [data-appearance="dark"] .dark-icon { display: block; }
+</style>
+<noscript><style>.appearance, .gallery-tools::after { display: none; }</style></noscript>
 <script>
 // Start the visible images alongside the scripts, one resolution per board.
 (() => {
@@ -54,9 +136,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="style.css?v=a217c9d5">
-<script defer src="map.js?v=a217c9d5"></script>
-<script defer src="app.js?v=a217c9d5"></script>
+<link rel="stylesheet" href="style.css?v=e4b4ea9b">
+<script defer src="map.js?v=e4b4ea9b"></script>
+<script defer src="app.js?v=e4b4ea9b"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   if (document.documentElement.hasAttribute('data-ready')) return;
@@ -89,6 +171,22 @@ document.addEventListener('DOMContentLoaded', () => {
     <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
   </button>
   <span class="spacer"></span>
+  <div class="gallery-tools">
+  <a href="https://github.com/DearBobby9/hci-figures" target="_blank" rel="noopener noreferrer" aria-label="Star the repo on GitHub (opens in a new tab)" title="Star the repo on GitHub">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.7 2.93 5.97 6.6.95-4.77 4.66 1.13 6.56L12 17.75l-5.89 3.09 1.13-6.56-4.77-4.66 6.6-.95Z"/></svg>
+    <span>Star the repo</span>
+  </a>
+  <label class="appearance">
+    <svg class="system-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" stroke="none" d="M12 3v18a9 9 0 0 1 0-18"/></svg>
+    <svg class="light-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5V4m0 16v2.5M1.5 12H4m16 0h2.5M4.6 4.6l1.8 1.8m11.2 11.2 1.8 1.8m-14.8 0 1.8-1.8M17.6 6.4l1.8-1.8"/></svg>
+    <svg class="dark-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14.6A9.3 9.3 0 0 1 9.4 3.2a9.1 9.1 0 1 0 11.4 11.4Z"/></svg>
+    <select id="appearance" aria-label="Appearance">
+      <option value="system">System</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </label>
+</div>
   <div class="search" role="search">
     <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4 4"/></svg>
     <input id="q" placeholder="Search" aria-label="Search titles, authors, captions, sessions, issues, and DOIs" autocomplete="off" spellcheck="false" enterkeyhint="search">
@@ -105,7 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <button id="next-hit" aria-label="Next match" title="Next match">↓</button>
     </div>
   </div>
-  <button id="view" aria-pressed="false">
+  <button id="view" aria-label="List" title="List" aria-pressed="false">
     <svg class="list-icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M3 5h.01 M3 12h.01 M3 19h.01 M8 5h13 M8 12h13 M8 19h13"/></svg>
     <svg class="canvas-icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
     <span>List</span>
@@ -131,9 +229,15 @@ document.addEventListener('DOMContentLoaded', () => {
 <dialog id="figure" aria-labelledby="f-title" tabindex="-1" autofocus>
   <div class="nav">
     <a id="full-image" target="_blank" rel="noreferrer">Full image ↗</a>
+    <button id="copy-link" aria-label="Copy link" title="Copy link">
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m9 15 6-6M8 10l-2 2a5 5 0 0 0 7 7l2-2m1-3 2-2a5 5 0 0 0-7-7L9 7"/></svg>
+      <span>Copy link</span>
+    </button>
     <button id="prev" aria-label="Previous figure">←</button><button id="next" aria-label="Next figure">→</button>
     <button id="close">Close</button>
   </div>
+  <span id="copy-status" class="sr-only" role="status"></span>
+  <label id="manual-link" hidden>Copy this link <input type="text" readonly></label>
   <a id="image-link" tabindex="-1" target="_blank" rel="noreferrer"><img id="f-img" alt=""></a>
   <button id="image-retry" hidden>Full image unavailable. Retry</button>
   <div class="info">
@@ -154,7 +258,12 @@ document.addEventListener('DOMContentLoaded', () => {
 </dialog>
 
 <dialog id="about" aria-labelledby="about-title" tabindex="-1" autofocus>
-  <h2 id="about-title">HCI Figures</h2>
+  <div class="about-heading">
+    <h2 id="about-title">HCI Figures</h2>
+    <button id="about-close" aria-label="Close" title="Close">×</button>
+  </div>
+  <div class="about-content" tabindex="0">
+  <a id="about-repo" href="https://github.com/DearBobby9/hci-figures" target="_blank" rel="noopener noreferrer" aria-label="Star the repo on GitHub (opens in a new tab)">Star the repo ↗</a>
   <p id="about-count"></p>
   <p>Choose a year to zoom in, or switch to List for larger text. Use the arrow keys to browse and Enter to open a figure.</p>
   <p>We show Figure 1 wherever it appears. If a paper has no Figure 1, we use its first available illustration. <a href="without-figures.html">Papers without illustrations</a> are listed separately.</p>
@@ -163,8 +272,8 @@ document.addEventListener('DOMContentLoaded', () => {
   <p>Similar figures are matched automatically by how the images look.</p>
   <p>Rights to every figure remain with its authors and publisher. Figures are shown for non-commercial research, each with its license and a link to its paper.</p>
   <p id="about-contact"></p>
-  <p>Working with an AI assistant? <a id="about-repo">Give it the repository</a>, which has every image and caption.</p>
-  <button id="about-close">Close</button>
+  <p>The GitHub repository includes all the figures and captions. You can also share it with an AI assistant.</p>
+  </div>
 </dialog>
 
 </body>

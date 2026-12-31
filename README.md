@@ -6,13 +6,15 @@ The gallery shows one illustration each from 6297 of the 6547 papers in CHI, UIS
 
 We use Figure 1 on any page, at any width. When there is no Figure 1, we use the first available illustration, including appendix figures and images embedded in tables. Each entry gives the original label and the page in the paper. We list [250 papers without illustrations](https://dearbobby9.github.io/hci-figures/without-figures.html) separately.
 
-Select a year to zoom in. Choose **List** for larger text, or **Full image** to inspect the figure in a new tab. Use the arrow keys to move between papers and Enter to open one.
+Select a year to zoom in, or choose **List** for larger text. Use the arrow keys to move between papers and Enter to open one. **Full image** opens the illustration in a new tab. **Copy link** shares the figure with its caption and paper details.
+
+The gallery follows your system appearance. Use the control next to **Star the repo** to switch between **System**, **Light**, and **Dark**. The figures keep their original colors.
 
 ## Find a paper
 
 CHI and UIST follow the conference year and session. IMWUT follows the publication year, with the March, June, September and December issues in order. **Browse** covers all three venues. Select **IMWUT** and open **Issues** to jump to a month or see a UbiComp session across publication years.
 
-Try `September 2026`, `Issue 3`, or a DOI. When the catalogue and the PDF give different article numbers, either number works. To narrow the results, search for `2026 catalogue article 227` or `2026 PDF article 227`.
+Try `September 2026`, `Issue 3`, or a DOI. Select the match count to see all results in a list. When the catalogue and the PDF give different article numbers, either number works. To narrow the results, search for `2026 catalogue article 227` or `2026 PDF article 227`.
 
 ## Use it with an AI assistant
 

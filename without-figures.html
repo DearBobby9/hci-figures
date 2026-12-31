@@ -7,27 +7,130 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-light.png" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-dark.png" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f6f4">
+<script>
+// Resolve the preference before the first paint, including on shared links.
+(() => {
+  const key = 'hci-figures.appearance';
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const root = document.documentElement;
+  const bar = document.querySelector('meta[name="theme-color"]');
+  let preference = 'system';
+  function read() {
+    try { return localStorage.getItem(key); } catch { return preference; }
+  }
+  function apply(value) {
+    preference = value === 'light' || value === 'dark' ? value : 'system';
+    const mode = preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
+    const changed = root.dataset.theme !== mode;
+    root.dataset.theme = mode;
+    root.dataset.appearance = preference;
+    bar.content = mode === 'dark' ? '#191a1d' : '#f6f6f4';
+    const picker = document.getElementById('appearance');
+    if (picker) {
+      picker.value = preference;
+      picker.title = 'Appearance: ' + picker.selectedOptions[0].text;
+    }
+    if (changed) document.dispatchEvent(new Event('gallerythemechange'));
+  }
+  apply(read());
+  system.addEventListener('change', () => apply(preference));
+  addEventListener('storage', e => { if (!e.key || e.key === key) apply(read()); });
+  addEventListener('pageshow', e => { if (e.persisted) apply(read()); });
+  document.addEventListener('DOMContentLoaded', () => {
+    const picker = document.getElementById('appearance');
+    apply(preference);
+    picker.addEventListener('change', () => {
+      apply(picker.value);
+      try {
+        if (preference === 'system') localStorage.removeItem(key);
+        else localStorage.setItem(key, preference);
+      } catch { /* Private browsing may allow only a per-page choice. */ }
+    });
+  });
+})();
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f6f4; --dot: #dcdcd8; --card: #fff; --ink: #20211f; --muted: #656661;
+    --rule: #dedfda; --hover: #eeefeb; --accent: #1d56bb; --link: #1d56bb; --mark: #ffe7a8;
+    --selected: #20211f; --on-selected: #fff;
+    --shadow: 0 1px 3px rgb(26 27 24 / .05), 0 4px 14px rgb(26 27 24 / .04);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #191a1d; --dot: #38393c; --card: #252629; --ink: #fafaf7; --muted: #b7b9bc;
+    --rule: #414247; --hover: #36383d; --accent: #c6f566; --link: #afc9ff; --mark: #495d26;
+    --selected: #c6f566; --on-selected: #191a1d;
+    --shadow: 0 1px 3px rgb(0 0 0 / .18), 0 4px 14px rgb(0 0 0 / .12);
+  }
+  html { background: var(--bg); color: var(--ink); }
+  .gallery-tools {
+    display: flex; align-items: center; height: 44px; padding: 3px;
+    border: 1px solid var(--rule); border-radius: 12px; background: var(--card);
+    box-shadow: var(--shadow); color: var(--ink);
+  }
+  .gallery-tools::after { content: ''; order: 1; height: 18px; margin: 0 3px; border-left: 1px solid var(--rule); }
+  .gallery-tools a, .appearance {
+    display: flex; align-items: center; justify-content: center; border-radius: 8px; height: 100%;
+    min-width: 36px; color: inherit; text-decoration: none;
+  }
+  .gallery-tools a { gap: 7px; padding: 0 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .appearance { position: relative; order: 2; }
+  .appearance select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+  .gallery-tools a:hover, .appearance:hover { background: var(--hover); }
+  .appearance:focus-within, .gallery-tools a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .gallery-tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .gallery-tools a:hover svg { fill: var(--selected); stroke: var(--selected); }
+  .appearance svg { display: none; }
+  [data-appearance="system"] .system-icon, [data-appearance="light"] .light-icon, [data-appearance="dark"] .dark-icon { display: block; }
+</style>
+<noscript><style>.appearance, .gallery-tools::after { display: none; }</style></noscript>
 <style>
 * { box-sizing: border-box }
-body { margin: auto; padding: 40px 24px 80px; max-width: 840px; font: 1rem/1.5 system-ui,sans-serif; color: #1a1a1c; overflow-wrap: anywhere }
-a { color: #2454b3; text-decoration-thickness: 1px; text-underline-offset: .17em }
+body { margin: auto; padding: 28px clamp(12px,4vw,24px) 80px; max-width: 840px; font: 1rem/1.5 system-ui,sans-serif; overflow-wrap: anywhere }
+.page-tools { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+.page-tools > a { font-weight: 600; font-size: .9rem }
+.page-tools .gallery-tools a { padding-inline: 6px; font-size: 13px }
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: .17em }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 h1 { margin: 1em 0 .25em; font-size: clamp(1.75rem,4vw,2.25rem); line-height: 1.16; letter-spacing: -.035em }
 h2 { margin: 0; font-size: 1.35rem; letter-spacing: -.02em }
 p { max-width: 68ch; margin: 12px 0 22px }
 nav { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: .9rem }
-section { margin-top: 38px; padding: 18px 0 0; border-top: 1px solid #d7dce4; scroll-margin-top: 8px }
-span,li::marker,small { color: #606875; font-size: .84rem; font-weight: 400; letter-spacing: normal; font-variant-numeric: tabular-nums }
+section { margin-top: 38px; padding: 18px 0 0; border-top: 1px solid var(--rule); scroll-margin-top: 8px }
+section span,li::marker,small { color: var(--muted); font-size: .84rem; font-weight: 400; letter-spacing: normal; font-variant-numeric: tabular-nums }
 ol { padding-left: 2.1em; margin: 12px 0 }
 li { margin: 0 0 16px; padding-left: 4px }
 li a { color: inherit; text-decoration-line: underline; font-weight: 500 }
-li a:hover,li a:focus-visible { color: #2454b3; text-decoration: underline }
+li a:hover,li a:focus-visible { color: var(--link); text-decoration: underline }
 li span,small { display: block; margin-top: 2px }
 h2 span { margin-left: 6px }
 </style>
 </head>
 <body>
 <main>
-<a href="./index.html">← HCI Figures</a>
+<div class="page-tools">
+  <a href="./index.html">← HCI Figures</a>
+  <div class="gallery-tools">
+  <a href="https://github.com/DearBobby9/hci-figures" target="_blank" rel="noopener noreferrer" aria-label="Star the repo on GitHub (opens in a new tab)" title="Star the repo on GitHub">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.7 2.93 5.97 6.6.95-4.77 4.66 1.13 6.56L12 17.75l-5.89 3.09 1.13-6.56-4.77-4.66 6.6-.95Z"/></svg>
+    <span>Star the repo</span>
+  </a>
+  <label class="appearance">
+    <svg class="system-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" stroke="none" d="M12 3v18a9 9 0 0 1 0-18"/></svg>
+    <svg class="light-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5V4m0 16v2.5M1.5 12H4m16 0h2.5M4.6 4.6l1.8 1.8m11.2 11.2 1.8 1.8m-14.8 0 1.8-1.8M17.6 6.4l1.8-1.8"/></svg>
+    <svg class="dark-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14.6A9.3 9.3 0 0 1 9.4 3.2a9.1 9.1 0 1 0 11.4 11.4Z"/></svg>
+    <select id="appearance" aria-label="Appearance">
+      <option value="system">System</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </label>
+</div>
+</div>
 <h1>Papers without illustrations</h1>
 <p>We found no illustration in the available PDFs for these 250 papers. We count photos, diagrams and screenshots inside tables. We leave out text-only tables, publisher logos and decorative icons.</p>
 <nav aria-label="Jump to a publication year"><a href="#chi2023">CHI 2023 (43)</a>
